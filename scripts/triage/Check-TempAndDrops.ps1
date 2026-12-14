@@ -1,19 +1,115 @@
 <#
 .SYNOPSIS
-    Read-only Windows Temp, AppPool Temp, ProgramData, and Users\Public drop directory hunter.
+    Read-only hunter for NemesIIS staging, payload drops, and post-exploitation files in Windows Temp,
+    IIS AppPool Temp, ProgramData, Users\Public, and System32 masquerade locations (Check 05).
 
 .DESCRIPTION
-    Standalone Windows PowerShell 5.1+ script safe for Microsoft Defender Live Response and
-    CrowdStrike Falcon RTR. Scans common NemesIIS staging and drop directories:
-      - C:\Windows\Temp and C:\Windows\SystemTemp
-      - C:\Windows\ServiceProfiles\*\AppData\Local\Temp (IIS AppPool %TEMP%)
-      - C:\Users\*\AppData\Local\Temp and C:\Users\Public
-      - C:\ProgramData (known actor subdirs + root unsigned drops) and System32\svchost.<5chars>.exe
-      - Matches known NemesIIS filenames/paths, unsigned Dec 8+ drops, and 192 verified SHA-256 hashes
-        while excluding signed Microsoft/AV/VM baseline temp artifacts.
+    Standalone Windows PowerShell 5.1+ incident response triage script designed for Microsoft Defender
+    for Endpoint Live Response, CrowdStrike Falcon Real Time Response (RTR), and local PowerShell.
+
+    ATTACK STAGE & VULNERABILITY SCOPE:
+    Checks for post-exploitation staging files, command-output redirect markers, privilege-escalation
+    tools (GodPotato / PrintSpoofer / JuicyPotato), ransomware loaders (Weaxor / Mallox / .sorry),
+    cryptominers, and RAT/implant binaries commonly dropped immediately after exploitation of:
+      - NemesIIS (CVE-2026-142748) ASP.NET CodeDOM remote code execution
+      - CVE-2026-105519 IIS/ASP.NET exploitation chain
+      - IIS2Bleed (CVE-2026-145705) follow-on post-exploitation staging
+
+    STEP-BY-STEP WALKTHROUGH OF WHAT THIS SCRIPT DOES:
+      1. Parses and validates -SinceDate (UTC) and normalizes any comma-separated -OverrideTempDirs.
+      2. Builds the target directory list (unless -OverrideTempDirs is supplied):
+         - %SystemRoot%\Temp and %SystemRoot%\SystemTemp
+         - %SystemRoot%\ServiceProfiles\*\AppData\Local\Temp (IIS AppPool worker %TEMP% paths)
+         - %SystemDrive%\Users\*\AppData\Local\Temp and %SystemDrive%\Users\Public
+         - Known NemesIIS subdirectories under %ProgramData%: WinHost, netsvc, xmllite, artx5v,
+           MsEdge4435, MSAgent, b, Microsoft\Windows\Caches\9f2c7a1e4b6d48c0a3e5f7b9d1c3e5a7,
+           plus any %ProgramData%\DeviceHealth_* or %ProgramData%\.k-* folders
+         - %SystemDrive%\tempXLINK and %SystemDrive%\inetpub\temp
+      3. Walks each directory safely up to depth 4 (skipping reparse points/junctions to prevent loops
+         and catching AccessDenied per-folder so one locked directory never aborts the scan).
+      4. Checks every file against known NemesIIS IoC filenames and full-path patterns regardless of
+         timestamp (catching timestomped drops), skipping validly Authenticode-signed third-party
+         binaries named agent.exe.
+      5. Checks files created or modified on/after -SinceDate with executable/script extensions
+         (.exe, .dll, .ps1, .bat, .hta, .vbs), excluding baseline Microsoft/AV/VM/PowerShell policy
+         temp artifacts and any .exe/.dll/.ps1 with a valid Authenticode signature.
+      6. Performs targeted non-recursive checks on %SystemRoot%\System32 for Mallox/Weaxor masquerade
+         binaries (svchost.<5chars>.exe) and on the %ProgramData% root for recent unsigned scripts or
+         executables (.bat, .exe, .ps1, .hta).
+      7. Computes SHA-256 hashes (using read-only FileShare.ReadWrite handles so locked files do not
+         error) for all discovered candidate artifacts and matches them against an embedded catalog
+         of verified NemesIIS threat-intelligence SHA-256 hashes.
+      8. Outputs a concise Clear/Probable/Positive checklist summary (and optional JSON report).
+
+    EXACT PATHS, REGISTRY KEYS, AND PROCESSES ACCESSED:
+      - Filesystem (Read-Only): Temp/ProgramData/Users\Public/System32 paths listed above.
+      - Filesystem (Optional Write): Only writes a JSON file if -JsonOutPath is explicitly supplied.
+      - Registry Keys: None.
+      - Processes: None enumerated or opened.
+
+    EDR / AV / LIVE RESPONSE SAFETY NOTES:
+      - Strictly read-only inspection (except optional -JsonOutPath output).
+      - Zero outbound network calls (no DNS lookups, no HTTP requests, no VirusTotal/cloud queries).
+      - Zero binary execution, zero DLL/assembly loading, and zero script dot-sourcing of targets.
+      - Zero raw <machineKey> secret printing, zero HKLM\SECURITY access, and zero lsass.exe access.
+      - Enforces a soft runtime budget (-MaxRuntimeSeconds) so Live Response / RTR sessions never hang.
+
+    PLAIN-ENGLISH RATING GUIDE (CLEAR / PROBABLE / POSITIVE):
+      - Clear:
+        Trigger : No NemesIIS IoC filenames/paths, no verified malicious SHA-256 hits, no System32
+                  svchost.<5chars>.exe masquerades, and no suspicious recent unsigned drops found.
+        Anti-FP : Validly Authenticode-signed .exe/.dll/.ps1 files (including signed agent.exe) and
+                  known benign temp prefixes (MpCmdRun, WER, vmware, nuget, __PSScriptPolicyTest_, etc.)
+                  are excluded automatically.
+        Next    : Continue with the remaining triage checks; a Clear temp folder alone does not rule
+                  out an in-memory implant or a cleaned-up webshell.
+      - Probable:
+        Trigger : A generic unsigned .exe/.dll/.ps1/.bat/.hta/.vbs created/modified on or after
+                  -SinceDate in a staging directory, an unsigned ProgramData root drop, or a secondary
+                  filename pattern match whose SHA-256 is not in the confirmed malware hash catalog.
+        Next    : Inspect the flagged file paths, hashes, and contents offline WITHOUT executing them.
+                  Confirm whether they belong to an authorized admin script or installer.
+      - Positive:
+        Trigger : A verified NemesIIS malware SHA-256 hash match, a high-confidence NemesIIS IoC
+                  filename or actor directory path (e.g., o_<6chars>.txt, nmx_<8hex>.txt, nms_stage.exe,
+                  gp.exe, WinHost, DeviceHealth_marker_), or System32\svchost.<5chars>.exe.
+        Next    : Keep the host isolated. Preserve the flagged files and capture a w3wp.exe memory
+                  dump BEFORE recycling AppPools, patching, or rebooting.
+
+.PARAMETER SinceDate
+    UTC ISO-8601 start timestamp for the recent unsigned drop window. Known NemesIIS IoC filenames
+    and paths are still checked regardless of timestamp.
+    Default: '2026-12-08T00:00:00Z'. Change if investigating an earlier or narrower incident window.
+
+.PARAMETER JsonOutPath
+    Optional local file path to write the full structured JSON triage report (including all evidence
+    items). Default: unset (console output only). Specify when collecting artifacts for offline review.
+
+.PARAMETER MaxRuntimeSeconds
+    Soft maximum runtime budget in seconds (minimum enforced floor is 30 seconds). Leaves a 5-second
+    margin to print the verdict cleanly if a host has huge temp directories.
+    Default: 120. Increase on very busy servers with millions of temp files.
+
+.PARAMETER QuietBanner
+    Switch to suppress the top host/timestamp banner. Default: off. Used by Run-AllTriageChecks.ps1
+    when aggregating multiple checks into one combined report.
+
+.PARAMETER OverrideTempDirs
+    Optional comma-separated list of directory paths to scan INSTEAD of the default Windows Temp,
+    AppPool Temp, ProgramData, Users\Public, and System32 targets.
+    Default: unset. Useful for unit testing or scanning a mounted forensic disk image.
 
 .EXAMPLE
-    .\Check-TempAndDrops.ps1 -SinceDate 2026-12-08T00:00:00Z
+    # Microsoft Defender for Endpoint Live Response
+    run Check-TempAndDrops.ps1 -parameters "-SinceDate 2026-12-08T00:00:00Z"
+
+.EXAMPLE
+    # CrowdStrike Falcon Real Time Response (RTR)
+    runscript -CloudFile="Check-TempAndDrops.ps1" -CommandLine="-SinceDate 2026-12-08T00:00:00Z"
+
+.EXAMPLE
+    # Local PowerShell (with optional JSON evidence export)
+    .\Check-TempAndDrops.ps1 -SinceDate 2026-12-08T00:00:00Z -JsonOutPath C:\ProgramData\Check05.json
 #>
 [CmdletBinding()]
 param(
@@ -29,6 +125,8 @@ param(
 # suppresses CLIXML progress noise in headless RTR/LR terminals.
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
+# Why: Start a wall-clock stopwatch and enforce a 30-second minimum floor so the script always
+# has enough time to scan and cleanly print its final verdict before Live Response / RTR times out.
 $script:Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:MaxRuntime = [Math]::Max(30, $MaxRuntimeSeconds)
 
@@ -38,6 +136,7 @@ function Test-BudgetExceeded {
         Checks whether the script has reached its soft runtime budget (leaving a small
         margin to print OverallVerdict and RecommendedAction cleanly).
     #>
+    # Why: Reserve the final 5 seconds so loops exit gracefully and never truncate output mid-report.
     return ($script:Stopwatch.Elapsed.TotalSeconds -ge ($script:MaxRuntime - 5))
 }
 
@@ -48,13 +147,16 @@ function Resolve-CommaSeparatedList {
         containing commas (e.g., "C:\web1,D:\web2") split cleanly into trimmed unique paths.
     #>
     param([string[]]$InputValues)
+    # Step 1: Prepare an ordered list and case-insensitive HashSet to deduplicate expanded paths.
     $list = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($null -eq $InputValues) { return @() }
+    # Step 2: Split each argument on commas, strip surrounding quotes, expand %ENV% vars, and deduplicate.
     foreach ($item in $InputValues) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
         foreach ($part in ($item -split ',')) {
             $trimmed = $part.Trim().Trim('"').Trim("'")
+            # Why: Expand %SystemDrive%/%ProgramData% tokens so caller paths match normalized OS paths.
             if (-not [string]::IsNullOrWhiteSpace($trimmed)) {
                 $expanded = [Environment]::ExpandEnvironmentVariables($trimmed)
                 if ($seen.Add($expanded)) {
@@ -73,6 +175,7 @@ function ConvertTo-UtcDateTime {
         Returns $null on invalid input so caller can exit cleanly without red stack traces.
     #>
     param([string]$DateString)
+    # Why: InvariantCulture + AssumeUniversal avoids locale-dependent MM/DD vs DD/MM parsing bugs on global servers.
     if ([string]::IsNullOrWhiteSpace($DateString)) { return $null }
     $parsed = [datetime]::MinValue
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
@@ -92,13 +195,17 @@ function Get-SafeFileSha256 {
     $fs = $null
     $sha = $null
     try {
+        # Step 1: Open the file read-only while allowing writers so active malware or IIS binaries stay readable.
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        # Step 2: Stream the file directly through .NET SHA256 (low memory overhead, never executes the file).
         $sha = [System.Security.Cryptography.SHA256]::Create()
         $hashBytes = $sha.ComputeHash($fs)
         return ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
     } catch {
+        # Why: Return $null on locked/deleted/unreadable files instead of crashing the triage loop.
         return $null
     } finally {
+        # Step 3: Always release crypto and file handles deterministically.
         if ($null -ne $sha) { try { $sha.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -112,6 +219,7 @@ function Get-AnyValidSignature {
     #>
     param([string]$Path)
     try {
+        # Why: Checking Authenticode validity lets us suppress benign signed installers/agents without trusting filenames alone.
         $sig = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction SilentlyContinue
         return ($null -ne $sig -and $sig.Status -eq [System.Management.Automation.SignatureStatus]::Valid)
     } catch {
@@ -132,6 +240,7 @@ function Get-SafeChildItems {
         [ref]$AccessDeniedFlag,
         [int]$MaxDepth = 12
     )
+    # Step 1: Validate root path and seed an explicit LIFO stack (avoids deep recursion stack overflows).
     $results = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
     if ([string]::IsNullOrWhiteSpace($RootPath) -or -not (Test-Path -LiteralPath $RootPath -ErrorAction SilentlyContinue)) {
         return $results
@@ -139,15 +248,17 @@ function Get-SafeChildItems {
     $stack = New-Object 'System.Collections.Generic.Stack[object]'
     $stack.Push([PSCustomObject]@{ Path = $RootPath; Depth = 0 })
 
+    # Step 2: Traverse directories iteratively until empty or runtime budget is reached.
     while ($stack.Count -gt 0) {
         if (Test-BudgetExceeded) { break }
         $curr = $stack.Pop()
         try {
             $dirInfo = New-Object System.IO.DirectoryInfo($curr.Path)
-            # Skip reparse junctions that loop
+            # Why: Skip NTFS reparse points / directory junctions below depth 0 to prevent infinite loops or escaping scope.
             if (($dirInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and $curr.Depth -gt 0) {
                 continue
             }
+            # Step 3: Collect files in the current directory, optionally filtering by case-insensitive suffix list.
             foreach ($file in $dirInfo.GetFiles()) {
                 if ($null -eq $IncludeExtensions -or $IncludeExtensions.Count -eq 0) {
                     $results.Add($file)
@@ -160,15 +271,17 @@ function Get-SafeChildItems {
                     }
                 }
             }
+            # Step 4: Queue child directories if we have not exceeded MaxDepth.
             if ($curr.Depth -lt $MaxDepth) {
                 foreach ($sub in $dirInfo.GetDirectories()) {
                     $stack.Push([PSCustomObject]@{ Path = $sub.FullName; Depth = ($curr.Depth + 1) })
                 }
             }
         } catch [System.UnauthorizedAccessException] {
+            # Why: Record partial coverage when a subfolder denies access, but keep scanning sibling folders.
             if ($null -ne $AccessDeniedFlag) { $AccessDeniedFlag.Value = $true }
         } catch {
-            # Ignore transient missing/locked subdirectories cleanly
+            # Why: Ignore transient missing or locked subdirectories cleanly in live Temp folders.
         }
     }
     return $results
@@ -190,6 +303,7 @@ function New-CheckResult {
         [string]$Meaning,
         [object[]]$EvidenceItems = @()
     )
+    # Why: Return a consistent schema consumed by both console output and optional JSON export.
     return [PSCustomObject]@{
         CheckId       = $CheckId
         Title         = $Title
@@ -218,6 +332,7 @@ function Write-ChecklistOutput {
         [int]$MaxEvidenceLines = 8
     )
 
+    # Step 1: Detect current privilege level (SYSTEM / Admin / Limited) so analysts know if ACL gaps are expected.
     $elevation = 'Limited'
     try {
         $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -225,6 +340,7 @@ function Write-ChecklistOutput {
         elseif ((New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $elevation = 'Admin' }
     } catch {}
 
+    # Step 2: Print the run header banner unless suppressed by -QuietBanner (used by Run-AllTriageChecks.ps1).
     if (-not $QuietBanner) {
         Write-Output '========================================================================'
         Write-Output $ScriptTitle
@@ -235,11 +351,13 @@ function Write-ChecklistOutput {
         Write-Output '========================================================================'
     }
 
+    # Step 3: Print the headline verdict, coverage, bounded Why explanation, and analyst Meaning guidance.
     $whyOut = if ($Result.Why.Length -gt 450) { $Result.Why.Substring(0, 447) + '...' } else { $Result.Why }
     Write-Output "[$($Result.Status)] $($Result.CheckId) (Coverage: $($Result.Coverage))"
     Write-Output "  Why    : $whyOut"
     Write-Output "  Meaning: $($Result.Meaning)"
 
+    # Step 4: For Probable/Positive verdicts, print up to MaxEvidenceLines non-benign items (truncated for RTR readability).
     if ($Result.Status -ne 'Clear' -and $null -ne $Result.EvidenceItems -and $Result.EvidenceItems.Count -gt 0) {
         $interesting = @($Result.EvidenceItems | Where-Object {
             ($null -eq $_.Classification -or $_.Classification -ne 'Benign') -and
@@ -248,6 +366,7 @@ function Write-ChecklistOutput {
         if ($interesting.Count -gt 0) {
             Write-Output "  Top Evidence (showing $([Math]::Min($MaxEvidenceLines, $interesting.Count)) of $($interesting.Count)):"
             $shown = 0
+            # Why: Flatten non-empty properties per evidence item and cap each value at 120 chars to keep RTR output readable.
             foreach ($ev in $interesting) {
                 if ($shown -ge $MaxEvidenceLines) { break }
                 $parts = New-Object 'System.Collections.Generic.List[string]'
@@ -257,20 +376,24 @@ function Write-ChecklistOutput {
                     if ($v.Length -gt 120) { $v = $v.Substring(0, 117) + '...' }
                     $parts.Add("$($prop.Name)=$v")
                 }
+                # Emit the pipe-delimited summary line and increment the displayed counter.
                 Write-Output ("    - " + ($parts -join ' | '))
                 $shown++
             }
         }
     }
 
+    # Step 5: Report total elapsed runtime for performance visibility in Live Response / RTR sessions.
     Write-Output "ElapsedSeconds: $([Math]::Round($script:Stopwatch.Elapsed.TotalSeconds, 2))"
 
+    # Step 6: Optionally serialize the complete result object to UTF-8 JSON (without BOM) when -JsonOutPath is set.
     if (-not [string]::IsNullOrWhiteSpace($JsonOutPath)) {
         try {
             $parentDir = Split-Path -Parent $JsonOutPath
             if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir -ErrorAction SilentlyContinue)) {
                 New-Item -ItemType Directory -Path $parentDir -Force -ErrorAction Stop | Out-Null
             }
+            # Build JSON envelope with host metadata and full un-truncated check evidence.
             $payload = [PSCustomObject]@{
                 Hostname  = $env:COMPUTERNAME
                 RunUtc    = (Get-Date).ToUniversalTime().ToString('o')
@@ -278,6 +401,7 @@ function Write-ChecklistOutput {
                 Elevation = $elevation
                 Check     = $Result
             }
+            # Write UTF-8 (no BOM) JSON to disk; warn cleanly instead of throwing on permission failure.
             $jsonText = $payload | ConvertTo-Json -Depth 6
             [System.IO.File]::WriteAllText($JsonOutPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
             Write-Output "JsonReportWritten: $JsonOutPath"
@@ -287,8 +411,20 @@ function Write-ChecklistOutput {
     }
 }
 
-# Verified 64-char SHA-256 malware hashes from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar,
-# plus Wave 1 NemesIIS threat intel (Unit 42, Acronis TRU, Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Talos, Ben Young, pseudosu)
+# ========================================================================
+# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (192 VERIFIED MALWARE HASHES)
+# ========================================================================
+# What this table is:
+#   A read-only lookup dictionary mapping lowercase 64-char SHA-256 hashes of known NemesIIS
+#   webshells, privilege-escalation loaders (GodPotato/PrintSpoofer/JuicyPotato), BYOVD drivers,
+#   ransomware payloads (Weaxor/Mallox/.sorry/NMS1), RATs (TdAgent/DSH/Gh0st/FleetAgent), and
+#   cryptominers to a human-readable family/source label.
+# Where the hashes come from:
+#   Public incident-response advisories from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar,
+#   Palo Alto Unit 42, Acronis TRU, Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Cisco Talos,
+#   Field Effect, Ben Young, pseudosu, Divert, r3nzsec, watchTowr, and Lupovis.
+# Why it is embedded inline:
+#   Keeps this script 100% standalone and offline-safe with zero external files or network lookups.
 $script:MaliciousSha256Catalog = @{
     '99e2740d5b3ce0b2d3b72e624530c20a48343333288eee41fa0cdd830abfefd9' = 'godpotato_loader.exe / NmsLoader (Blackfish)'
     'fb603f9e5a3031e03a857e80e410dd78eac34bc43cb0005db73d61b860a1d349' = 'yk_aio.dll VPP Rootkit/Miner (Blackfish)'
@@ -496,6 +632,7 @@ function Invoke-Check05TempAndDropDirs {
         [datetime]$SinceUtc,
         [string[]]$TempDirOverrides
     )
+    # Step 1: Initialize result accumulators, candidate hash queue, and partial-coverage flags.
     $evidence = New-Object 'System.Collections.Generic.List[object]'
     $candidatePaths = New-Object 'System.Collections.Generic.List[string]'
     $positives = New-Object 'System.Collections.Generic.List[string]'
@@ -503,13 +640,16 @@ function Invoke-Check05TempAndDropDirs {
     $accessDenied = $false
     $scannedDirs = 0
 
+    # Step 2: Assemble the list of temp and staging directories to inspect (or honor -OverrideTempDirs).
     $dirsToScan = New-Object 'System.Collections.Generic.List[string]'
     if ($TempDirOverrides.Count -gt 0) {
         foreach ($d in $TempDirOverrides) { $dirsToScan.Add($d) }
     } else {
+        # Step 2a: Add core Windows Temp and Windows 11/Server 2025 SystemTemp locations.
         $dirsToScan.Add((Join-Path $env:SystemRoot 'Temp'))
         $sysTemp = Join-Path $env:SystemRoot 'SystemTemp'
         if (Test-Path -LiteralPath $sysTemp -ErrorAction SilentlyContinue) { $dirsToScan.Add($sysTemp) }
+        # Step 2b: Add IIS AppPool and service-account %TEMP% folders under ServiceProfiles.
         $spRoot = Join-Path $env:SystemRoot 'ServiceProfiles'
         if (Test-Path -LiteralPath $spRoot -ErrorAction SilentlyContinue) {
             Get-ChildItem -LiteralPath $spRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
@@ -517,6 +657,7 @@ function Invoke-Check05TempAndDropDirs {
                 if (Test-Path -LiteralPath $t -ErrorAction SilentlyContinue) { $dirsToScan.Add($t) }
             }
         }
+        # Step 2c: Add per-user AppData\Local\Temp folders (catches interactive/service-account staging).
         $usersRoot = Join-Path $env:SystemDrive 'Users'
         if (Test-Path -LiteralPath $usersRoot -ErrorAction SilentlyContinue) {
             Get-ChildItem -LiteralPath $usersRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
@@ -524,16 +665,19 @@ function Invoke-Check05TempAndDropDirs {
                 if (Test-Path -LiteralPath $t -ErrorAction SilentlyContinue) { $dirsToScan.Add($t) }
             }
         }
+        # Step 2d: Add known NemesIIS threat-actor staging subdirectories inside %ProgramData%.
         foreach ($pdSub in @('WinHost', 'netsvc', 'xmllite', 'artx5v', 'MsEdge4435', 'MSAgent', 'b')) {
             $p = Join-Path $env:ProgramData $pdSub
             if (Test-Path -LiteralPath $p -ErrorAction SilentlyContinue) { $dirsToScan.Add($p) }
         }
+        # Step 2e: Add secondary NemesIIS drop roots (C:\tempXLINK and C:\inetpub\temp for lsass.dmp).
         foreach ($extraDrop in @(
             (Join-Path $env:SystemDrive 'tempXLINK'),
             (Join-Path $env:SystemDrive 'inetpub\temp')
         )) {
             if (Test-Path -LiteralPath $extraDrop -ErrorAction SilentlyContinue) { $dirsToScan.Add($extraDrop) }
         }
+        # Step 2f: Add the hardcoded c2py cache GUID folder and dynamic DeviceHealth_* / .k-* actor folders.
         $c2pyCache = Join-Path $env:ProgramData 'Microsoft\Windows\Caches\9f2c7a1e4b6d48c0a3e5f7b9d1c3e5a7'
         if (Test-Path -LiteralPath $c2pyCache -ErrorAction SilentlyContinue) { $dirsToScan.Add($c2pyCache) }
         if (Test-Path -LiteralPath $env:ProgramData -ErrorAction SilentlyContinue) {
@@ -541,17 +685,20 @@ function Invoke-Check05TempAndDropDirs {
                 $dirsToScan.Add($_.FullName)
             }
         }
+        # Step 2g: Add C:\Users\Public (frequently writable by low-privilege IIS AppPool identities).
         $pub = Join-Path $env:SystemDrive 'Users\Public'
         if (Test-Path -LiteralPath $pub -ErrorAction SilentlyContinue) { $dirsToScan.Add($pub) }
     }
 
-    # Exact NemesIIS IoC filenames/paths (checked regardless of timestamp)
+    # Step 3: Define IoC filename/path regexes (checked regardless of mtime) and benign baseline exclusions.
+    # Why: Matching known IoC filenames without a date filter catches timestomped actor tools and markers.
     $iocFileRegex = '(?i)^(o_[a-z0-9]{6}\.txt|nmx_[0-9a-f]{8}\.txt|nem_[0-9a-f]{8}\.txt|NEMFLAG_.*|nemesis_url-main_.*\.txt|main_\d+\.txt|KB\d+\.tmp|s\.b64|gp\.exe|nms_stage\.exe|iisexpress_worker\.exe|cs_sync\.exe|cs\.out|zcj_sam\.hiv|zcj_sys\.hiv|lsass\.dmp|winhost\.exe(\.new)?|netsrv\.exe|netsvc\.exe|whsvc\.bat|agent\.exe|DeviceHealth_marker_[0-9a-f]{10}\.txt|FinalNimAgent\.exe|GodPotato-NET4\.exe|biont_status\.log|hwa_status\.log|PhotoFrame\.scr|Chrome-111\.exe|Chrome-2\.exe|AGHelper_x64\.exe|p214e94\.ps1|c2py_watch_.*\.ps1|config_oegzvp\.tmp|UD8\.dll|e4241\.dll|p4144\.bin|psp4144\.bin|nw2\.exe|4e\.exe|serverr\.exe|TiWorkerrdy9\.exe|WmiPrvSErdy9\.exe|upsupx3\.exe|conhoz\.exe|1hu1\.exe|Online\.dll|inst178490\.hta|npp\.nzp|ayalwt\.dll|kjdaajlxp\.dll|axfyti\.dll|poc_nemesiis_rce\.txt|o_yavah0\.txt|winaie\.msi|cap\.run-.*\.ps1|svchost\.[a-z0-9]{5}\.exe|\.X[0-9a-f]{6}-u)$'
     $iocPathRegex = '(?i)(\\EdgeComponentStaging\\|\\ASPNET_Cache\\iisexpress_worker\.exe|\\DeviceHealth_[0-9a-f]{10}\\|\bnemesis_url\\main_\d+\.txt$|\\xmllite\\config\.dat$|\\H_[0-9a-f]{6}\\[^\\]+\.txt$|\\Caches\\9f2c7a1e4b6d48c0a3e5f7b9d1c3e5a7\\|\\ProgramData\\MSAgent\\|\\tempXLINK\\|\\inetpub\\temp\\lsass\.dmp$)'
-    # Exclude known benign Microsoft/AV/VM/PowerShell policy-test temp artifacts
+    # Why: Exclude routine signed/unsigned Microsoft, AV, virtualization, and PowerShell Constrained Language temp files.
     $baselineExcludeRegex = '(?i)^(MpCmdRun|WER|vmware|qemu|vbox|nuget|chocolatey|datadog|cab_|aria-debug|Diagnostic|__PSScriptPolicyTest_)'
     $budgetHit = $false
 
+    # Step 4: Walk each target directory safely (depth 4 max) and evaluate every file.
     foreach ($dir in $dirsToScan) {
         if (Test-BudgetExceeded) { $budgetHit = $true; break }
         if (-not (Test-Path -LiteralPath $dir -ErrorAction SilentlyContinue)) { continue }
@@ -559,13 +706,15 @@ function Invoke-Check05TempAndDropDirs {
         $files = Get-SafeChildItems -RootPath $dir -AccessDeniedFlag ([ref]$accessDenied) -MaxDepth 4
         foreach ($f in $files) {
             if (Test-BudgetExceeded) { $budgetHit = $true; break }
+            # Step 4a: Check high-signal NemesIIS IoC filenames and full paths first (timestomp-safe).
             $isIocName = ($f.Name -match $iocFileRegex) -or ($f.FullName -match $iocPathRegex)
             if ($isIocName) {
-                # Skip legitimate Authenticode-signed third-party agents named agent.exe
+                # Why: Many commercial RMM/monitoring tools ship a legitimately signed agent.exe; skip if validly signed.
                 if ($f.Name -ieq 'agent.exe' -and (Get-AnyValidSignature -Path $f.FullName)) { continue }
                 $sha = Get-SafeFileSha256 -Path $f.FullName
                 $candidatePaths.Add($f.FullName)
-                # Distinguish verified malware/output markers from single-letter or pattern-only matches
+                # Why: Promote distinctive NemesIIS filenames and exact actor directory paths directly to Positive;
+                # keep broader pattern-only names at Probable unless Step 7 confirms a malicious SHA-256 hash.
                 if ($f.Name -match '(?i)^(o_[a-z0-9]{6}\.txt|nmx_[0-9a-f]{8}\.txt|nem_[0-9a-f]{8}\.txt|NEMFLAG_|nemesis_url-main_|nms_stage\.exe|gp\.exe|cs_sync\.exe|zcj_|winhost\.exe|netsrv\.exe|FinalNimAgent\.exe|GodPotato-NET4\.exe|DeviceHealth_marker_|PhotoFrame\.scr|nw2\.exe|svchost\.[a-z0-9]{5}\.exe|p214e94\.ps1|c2py_watch_)' -or $f.FullName -match $iocPathRegex) {
                     $positives.Add("NemesIIS temp/drop IoC: $($f.FullName) (SHA256: $sha)")
                 } else {
@@ -575,7 +724,8 @@ function Invoke-Check05TempAndDropDirs {
                 continue
             }
 
-            # Generic unsigned executables/scripts dropped on or after SinceDate (exempt any valid Authenticode signature)
+            # Step 4b: Flag generic unsigned executables/scripts dropped on or after SinceUtc as Probable.
+            # Why: Exempt baseline prefixes and validly Authenticode-signed .exe/.dll/.ps1 files to prevent routine patch/installer noise.
             if ($f.Extension -match '^\.(exe|dll|ps1|bat|hta|vbs)$' -and ($f.CreationTimeUtc -ge $SinceUtc -or $f.LastWriteTimeUtc -ge $SinceUtc)) {
                 if ($f.Name -match $baselineExcludeRegex) { continue }
                 if ($f.Extension -match '^\.(exe|dll|ps1)$' -and (Get-AnyValidSignature -Path $f.FullName)) { continue }
@@ -587,11 +737,12 @@ function Invoke-Check05TempAndDropDirs {
         }
     }
 
-    # Check ProgramData root and System32\svchost.<5chars>.exe (Mallox/Weaxor)
+    # Step 5: Check %SystemRoot%\System32 (non-recursive) for Mallox/Weaxor masquerading svchost.<5chars>.exe binaries.
     if ($TempDirOverrides.Count -eq 0 -and -not $budgetHit) {
         $sys32Dir = Join-Path $env:SystemRoot 'System32'
         if (Test-Path -LiteralPath $sys32Dir -ErrorAction SilentlyContinue) {
             try {
+                # Why: Legitimate Windows svchost.exe has no 5-character suffix; svchost.<5chars>.exe is a known ransomware IoC.
                 Get-ChildItem -LiteralPath $sys32Dir -Filter 'svchost.*.exe' -File -ErrorAction SilentlyContinue | ForEach-Object {
                     if ($_.Name -match '(?i)^svchost\.[a-z0-9]{5}\.exe$') {
                         $sha = Get-SafeFileSha256 -Path $_.FullName
@@ -604,8 +755,10 @@ function Invoke-Check05TempAndDropDirs {
         }
     }
 
+    # Step 6: Check %ProgramData% root (non-recursive) for recent unsigned executables or scripts (.bat/.exe/.ps1/.hta).
     if ($TempDirOverrides.Count -eq 0 -and -not $budgetHit -and (Test-Path -LiteralPath $env:ProgramData -ErrorAction SilentlyContinue)) {
         try {
+            # Why: Attackers frequently drop staging scripts directly into C:\ProgramData root; exclude baseline and signed files.
             Get-ChildItem -LiteralPath $env:ProgramData -File -ErrorAction SilentlyContinue | ForEach-Object {
                 if ($_.Extension -match '^\.(bat|exe|ps1|hta)$' -and ($_.CreationTimeUtc -ge $SinceUtc -or $_.LastWriteTimeUtc -ge $SinceUtc)) {
                     if ($_.Name -notmatch $baselineExcludeRegex -and -not (Get-AnyValidSignature -Path $_.FullName)) {
@@ -619,7 +772,8 @@ function Invoke-Check05TempAndDropDirs {
         } catch { $accessDenied = $true }
     }
 
-    # Standalone SHA-256 verification of all discovered candidate drop artifacts against the 192 NemesIIS hash catalog
+    # Step 7: Verify SHA-256 of every unique candidate drop artifact against the embedded 192-hash malware catalog.
+    # Why: Promotes any renamed or pattern-only Probable drop directly to Positive if its binary hash matches known NemesIIS malware.
     $seenHash = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($cp in $candidatePaths) {
         if (Test-BudgetExceeded) { $budgetHit = $true; break }
@@ -631,6 +785,7 @@ function Invoke-Check05TempAndDropDirs {
         }
     }
 
+    # Step 8: Compute final Coverage and Status (Positive > Probable > Clear) and build plain-English Why/Meaning text.
     $coverage = if ($scannedDirs -eq 0 -and $accessDenied) { 'AccessDenied' } elseif ($scannedDirs -eq 0) { 'Absent' } elseif ($accessDenied -or $budgetHit) { 'Partial' } else { 'Verified' }
     $status = if ($positives.Count -gt 0) { 'Positive' } elseif ($probables.Count -gt 0) { 'Probable' } else { 'Clear' }
 
@@ -654,12 +809,16 @@ function Invoke-Check05TempAndDropDirs {
     }
 }
 
-# Execute Check 05
+# ========================================================================
+# SCRIPT ENTRY POINT: PARSE ARGUMENTS, RUN CHECK 05, AND EMIT REPORT
+# ========================================================================
+# Step 1: Parse -SinceDate strictly as UTC ISO-8601; abort cleanly if malformed.
 $sinceUtc = ConvertTo-UtcDateTime -DateString $SinceDate
 if ($null -eq $sinceUtc) {
     Write-Output "[ERROR] Invalid -SinceDate '$SinceDate'. Use ISO-8601 UTC (e.g., 2026-12-08T00:00:00Z)."
     exit 1
 }
+# Step 2: Normalize any comma-separated override paths, execute Check 05, and format checklist/JSON output.
 $tempOverList = Resolve-CommaSeparatedList -InputValues $OverrideTempDirs
 $out = Invoke-Check05TempAndDropDirs -SinceUtc $sinceUtc -TempDirOverrides $tempOverList
 Write-ChecklistOutput -Result $out.Result -ScriptTitle 'NemesIIS Check 05: Windows\Temp, AppPool Temp & Drop Directories' -SinceUtc $sinceUtc -JsonOutPath $JsonOutPath -QuietBanner:$QuietBanner

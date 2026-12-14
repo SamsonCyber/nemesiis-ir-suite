@@ -1,24 +1,141 @@
 <#
 .SYNOPSIS
-    Read-only Temporary ASP.NET Files (.compiled XML parser & App_Web_*.dll) auditor.
+    Read-only Temporary ASP.NET Files auditor for NemesIIS CodeDOM breakout artifacts (.compiled XML
+    manifests, preStartInitList.web, and linked App_Web_*.dll binaries) (Check 06).
 
 .DESCRIPTION
-    Standalone Windows PowerShell 5.1+ script safe for Microsoft Defender Live Response and
-    CrowdStrike Falcon RTR. Inspects Temporary ASP.NET Files (32-bit and 64-bit Framework
-    plus custom web.config tempDirectory locations):
-      - Summarizes total .compiled files, Dec 8+ count, Positive/Probable/Benign breakdown,
-        and orphaned filedep counts
-      - Parses plain-text/UTF-16 .compiled XML manifests (<preserve virtualPath, assembly,
-        type, hash, filehash> and <filedeps><filedep name=.../></filedeps>)
-      - Detects VB CodeDOM #ExternalSource breakouts, traversed/out-of-webroot virtualPath
-        or filedep entries, and preStartInitList.web anomalies (clean-IIS FP safe)
-      - Correlates each .compiled file to its App_Web_*.dll and checks 192 verified SHA-256 hashes
-      - Optional -CsvOutPath writes the complete formula-safe CompiledFilesInventory.csv
+    Standalone Windows PowerShell 5.1+ incident response triage script designed for Microsoft Defender
+    for Endpoint Live Response, CrowdStrike Falcon Real Time Response (RTR), and local PowerShell.
+
+    ATTACK STAGE & VULNERABILITY SCOPE:
+    Targets the primary forensic artifact left behind by successful exploitation of:
+      - NemesIIS (CVE-2026-142748) VB CodeDOM #ExternalSource / WinSxS compilation breakout RCE
+      - CVE-2026-105519 ASP.NET compilation / dynamic page execution abuse
+      - IIS2Bleed (CVE-2026-145705) follow-on webshell or pre-start assembly persistence
+    Because ASP.NET writes .compiled XML manifests and App_Web_*.dll assemblies to disk inside
+    Temporary ASP.NET Files, these artifacts survive IIS AppPool recycles, host reboots, and even
+    attacker deletion of the original .aspx/.ashx/.asmx webshell.
+
+    STEP-BY-STEP WALKTHROUGH OF WHAT THIS SCRIPT DOES:
+      1. Validates -SinceDate (UTC) and parses IIS applicationHost.config as plain XML (no
+         WebAdministration module required) to discover all physical site webroots, supplemented
+         by standard IIS/RDWeb roots and any -AdditionalWebRoots.
+      2. Discovers all Temporary ASP.NET Files directories across 32-bit and 64-bit .NET Framework
+         v4.0.30319 and v2.0.50727, PLUS any custom <compilation tempDirectory="..."> path declared
+         in machine.config, Framework web.config, or site web.config (or uses -OverrideTempAspNetDirs).
+      3. Inspects every preStartInitList.web file as text/bytes (checking for YK PHOENIX / malicious
+         assembly or drop-folder references rather than flagging routine ASP.NET timestamps).
+      4. Enumerates every .compiled file safely (per-directory, skipping looping junctions) and
+         decodes raw bytes across UTF-8, UTF-16LE, and UTF-16BE (with or without BOM) as plain text.
+      5. Parses <preserve virtualPath, assembly, type, hash, filehash> and <filedeps><filedep>
+         entries via [xml] with an HtmlDecode regex fallback for attacker-malformed XML.
+      6. Checks each .compiled entry for:
+         - VB CodeDOM #ExternalSource breakout keywords and Unicode/HTML-encoded quote-line sequences
+         - Anomalous/traversed virtualPath or physical <filedep> paths outside known webroots or
+           inside Temp/uploads/App_Data/ProgramData/Users\Public/WinSxS
+         - Orphaned physical .aspx/.ashx/.asmx <filedep> files that no longer exist on disk
+           (catches deleted webshells compiled on/after -SinceDate or in anomalous directories)
+      7. Correlates the assembly attribute to its sibling App_Web_*.dll on disk, hashes it via
+         read-only FileShare.ReadWrite, checks for NemesIIS binary markers in ASCII/UTF-16LE bytes
+         (WITHOUT loading or executing the DLL), and compares all candidate DLL hashes against an
+         embedded catalog of 192 verified NemesIIS SHA-256 malware hashes.
+      8. Prints a bounded Clear/Probable/Positive checklist summary and optionally exports full
+         JSON (-JsonOutPath) and formula-safe UTF-8 CSV (-CsvOutPath).
+
+    EXACT PATHS, REGISTRY KEYS, AND PROCESSES ACCESSED:
+      - Filesystem (Read-Only):
+        * %SystemRoot%\System32\inetsrv\Config\applicationHost.config (or -OverrideApplicationHostConfig)
+        * %SystemRoot%\Microsoft.NET\Framework{64,}\v{4.0.30319,2.0.50727}\Config\{machine.config,web.config}
+        * <WebRoot>\web.config for each discovered site (to locate custom tempDirectory)
+        * %SystemRoot%\Microsoft.NET\Framework{64,}\v{4.0.30319,2.0.50727}\Temporary ASP.NET Files
+          plus any discovered custom tempDirectory (or -OverrideTempAspNetDirs)
+        * Test-Path existence checks on physical <filedep> paths referenced inside .compiled files
+      - Filesystem (Optional Write): Only writes files if -JsonOutPath or -CsvOutPath is passed.
+      - Registry Keys: None.
+      - Processes: None enumerated or opened.
+
+    EDR / AV / LIVE RESPONSE SAFETY NOTES:
+      - Strictly read-only inspection (except optional -JsonOutPath / -CsvOutPath exports).
+      - Zero outbound network calls (100% offline catalog and local XML/byte inspection).
+      - Zero binary execution and zero .NET Assembly.Load / reflection loading of App_Web_*.dll:
+        all .compiled manifests are parsed as plain text/XML and DLLs are scanned as raw byte arrays
+        so a malicious static constructor (Shared Sub New) can NEVER trigger during triage.
+      - Zero raw <machineKey> secret printing, zero HKLM\SECURITY access, and zero lsass.exe access.
+      - CSV exports neutralize Excel formula-injection prefixes (=, +, -, @, Tab, CR).
+
+    PLAIN-ENGLISH RATING GUIDE (CLEAR / PROBABLE / POSITIVE):
+      - Clear:
+        Trigger : All inspected .compiled XML entries point to normal in-webroot application routes,
+                  no preStartInitList.web malicious references, no breakout markers, and no known
+                  malicious App_Web_*.dll SHA-256 matches.
+        Anti-FP : Routine ASP.NET 4.x preStartInitList.web files are NEVER flagged on timestamp
+                  alone; standalone CreateObject strings without shell/FSO indicators are capped at
+                  Probable; and relative webroot checks prevent false positives when test sites sit
+                  under %TEMP%.
+        Next    : Continue remaining checks; remember that clearing Temporary ASP.NET Files prior to
+                  triage can remove older compilation artifacts.
+      - Probable:
+        Trigger : Anomalous/traversed/out-of-webroot virtualPath or filedep, an orphaned .aspx/.ashx
+                  or .asmx filedep compiled on/after -SinceDate (deleted source file), or a standalone
+                  CreateObject string in a linked App_Web_*.dll without corroborating shell strings.
+        Next    : Export full details with -CsvOutPath and inspect the flagged .compiled XML and
+                  linked App_Web_*.dll offline (e.g., ILSpy/dnSpy on an isolated analysis VM).
+      - Positive:
+        Trigger : VB CodeDOM #ExternalSource / WinSxS breakout signature in a .compiled file, high-
+                  confidence NemesIIS markers in a linked App_Web_*.dll, malicious assembly/path
+                  reference in preStartInitList.web (YK PHOENIX), or a verified SHA-256 hash match.
+        Next    : Strong indicator of CVE-2026-142748 exploitation. Do NOT release the host from
+                  isolation, and dump w3wp.exe memory BEFORE recycling AppPools, patching, rebooting,
+                  or clearing Temporary ASP.NET Files.
+
+.PARAMETER SinceDate
+    UTC ISO-8601 start timestamp for the incident window (controls recent compile counts, orphaned
+    filedep checks, and deep DLL string scans on normal compiles). Breakout signatures and known
+    hashes are checked regardless of date.
+    Default: '2026-12-08T00:00:00Z'.
+
+.PARAMETER AdditionalWebRoots
+    Optional comma-separated extra IIS physical webroot paths not listed in applicationHost.config
+    (e.g., custom SCCM/WSUS or non-standard virtual directories) so legitimate filedeps under those
+    roots are recognized as in-webroot. Default: unset.
+
+.PARAMETER CsvOutPath
+    Optional file path to write the full formula-safe UTF-8 CompiledFilesInventory.csv containing
+    every inspected .compiled manifest and its correlated App_Web_*.dll metadata. Default: unset.
+
+.PARAMETER JsonOutPath
+    Optional file path to write the full structured JSON triage report. Default: unset.
+
+.PARAMETER MaxRuntimeSeconds
+    Soft maximum runtime budget in seconds (minimum floor 30s; reserves 5s to print the verdict).
+    Default: 180. Increase on large multi-tenant IIS servers with tens of thousands of .compiled files.
+
+.PARAMETER QuietBanner
+    Switch to suppress the top host/timestamp banner. Default: off. Used by Run-AllTriageChecks.ps1.
+
+.PARAMETER OverrideTempAspNetDirs
+    Optional comma-separated list of Temporary ASP.NET Files directories to inspect INSTEAD of
+    auto-discovered Framework/custom temp directories. Default: unset (used for testing/offline images).
+
+.PARAMETER OverrideWebRoots
+    Optional comma-separated list of allowed webroots to use INSTEAD of applicationHost.config and
+    standard IIS defaults. Default: unset.
+
+.PARAMETER OverrideApplicationHostConfig
+    Optional path to an alternate applicationHost.config XML file (e.g., from a forensic image or
+    unit test fixture). Default: unset (uses %SystemRoot%\System32\inetsrv\Config\applicationHost.config).
 
 .EXAMPLE
-    .\Check-CompiledAspNet.ps1 -SinceDate 2026-12-08T00:00:00Z
+    # Microsoft Defender for Endpoint Live Response
+    run Check-CompiledAspNet.ps1 -parameters "-SinceDate 2026-12-08T00:00:00Z"
+
 .EXAMPLE
-    .\Check-CompiledAspNet.ps1 -CsvOutPath C:\ProgramData\CompiledFilesInventory.csv
+    # CrowdStrike Falcon Real Time Response (RTR)
+    runscript -CloudFile="Check-CompiledAspNet.ps1" -CommandLine="-SinceDate 2026-12-08T00:00:00Z -CsvOutPath C:\ProgramData\CompiledFilesInventory.csv"
+
+.EXAMPLE
+    # Local PowerShell
+    .\Check-CompiledAspNet.ps1 -SinceDate 2026-12-08T00:00:00Z -CsvOutPath C:\ProgramData\CompiledFilesInventory.csv
 #>
 [CmdletBinding()]
 param(
@@ -38,6 +155,7 @@ param(
 # suppresses CLIXML progress noise in headless RTR/LR terminals.
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
+# Why: Track elapsed wall-clock time with a 30-second minimum floor so huge ASP.NET caches exit cleanly within budget.
 $script:Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:MaxRuntime = [Math]::Max(30, $MaxRuntimeSeconds)
 
@@ -47,6 +165,7 @@ function Test-BudgetExceeded {
         Checks whether the script has reached its soft runtime budget (leaving a small
         margin to print OverallVerdict and RecommendedAction cleanly).
     #>
+    # Why: Leave a 5-second safety buffer so final summary and optional CSV/JSON output finish cleanly.
     return ($script:Stopwatch.Elapsed.TotalSeconds -ge ($script:MaxRuntime - 5))
 }
 
@@ -57,13 +176,16 @@ function Resolve-CommaSeparatedList {
         containing commas (e.g., "C:\web1,D:\web2") split cleanly into trimmed unique paths.
     #>
     param([string[]]$InputValues)
+    # Step 1: Initialize ordered output list and case-insensitive HashSet to prevent duplicate scans.
     $list = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($null -eq $InputValues) { return @() }
+    # Step 2: Split comma-delimited entries, strip quotes, expand environment variables, and deduplicate.
     foreach ($item in $InputValues) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
         foreach ($part in ($item -split ',')) {
             $trimmed = $part.Trim().Trim('"').Trim("'")
+            # Why: Expand %SystemDrive%/%SystemRoot% so caller paths match normalized IIS physical paths.
             if (-not [string]::IsNullOrWhiteSpace($trimmed)) {
                 $expanded = [Environment]::ExpandEnvironmentVariables($trimmed)
                 if ($seen.Add($expanded)) {
@@ -82,6 +204,7 @@ function ConvertTo-UtcDateTime {
         Returns $null on invalid input so caller can exit cleanly without red stack traces.
     #>
     param([string]$DateString)
+    # Why: Force InvariantCulture + UTC normalization so non-US Windows server locales parse dates reliably.
     if ([string]::IsNullOrWhiteSpace($DateString)) { return $null }
     $parsed = [datetime]::MinValue
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
@@ -104,14 +227,17 @@ function Read-TextFileShared {
     $fs = $null
     $sr = $null
     try {
+        # Step 1: Check file size before reading to avoid excessive memory usage on unexpectedly huge files.
         $fi = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
         if ($null -eq $fi -or $fi.Length -gt $MaxBytes) { return $null }
+        # Step 2: Open with FileShare.ReadWrite and BOM auto-detection so active IIS configs remain readable.
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
         return $sr.ReadToEnd()
     } catch {
         return $null
     } finally {
+        # Step 3: Always dispose stream handles even if an I/O exception occurs.
         if ($null -ne $sr) { try { $sr.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -129,11 +255,14 @@ function Read-FileBytesShared {
     )
     $fs = $null
     try {
+        # Step 1: Enforce size cap and skip empty files cleanly.
         $fi = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
         if ($null -eq $fi -or $fi.Length -eq 0 -or $fi.Length -gt $MaxBytes) { return $null }
+        # Step 2: Read raw bytes in a loop via FileShare.ReadWrite (never loads DLLs as executable assemblies).
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $buf = New-Object byte[] $fi.Length
         $offset = 0
+        # Loop until the entire byte buffer is filled (handles partial stream reads cleanly).
         while ($offset -lt $buf.Length) {
             $read = $fs.Read($buf, $offset, $buf.Length - $offset)
             if ($read -le 0) { break }
@@ -157,13 +286,16 @@ function Get-SafeFileSha256 {
     $fs = $null
     $sha = $null
     try {
+        # Step 1: Open read-only with FileShare.ReadWrite so App_Web_*.dll binaries loaded by w3wp.exe can still be hashed.
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        # Step 2: Stream file bytes through .NET SHA256 and return lowercase hex string.
         $sha = [System.Security.Cryptography.SHA256]::Create()
         $hashBytes = $sha.ComputeHash($fs)
         return ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
     } catch {
         return $null
     } finally {
+        # Step 3: Dispose crypto provider and file handle deterministically.
         if ($null -ne $sha) { try { $sha.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -177,11 +309,13 @@ function Read-CompiledXmlText {
         fallbacks work regardless of file encoding.
     #>
     param([byte[]]$RawBytes)
+    # Step 1: Short-circuit empty input and wrap raw bytes in an in-memory stream.
     if ($null -eq $RawBytes -or $RawBytes.Length -eq 0) { return '' }
     $ms = New-Object System.IO.MemoryStream(, $RawBytes)
     $sr = $null
     try {
-        # Check BOM-less UTF-16LE / UTF-16BE via NUL byte pattern in first 4 bytes
+        # Step 2: Detect BOM-less UTF-16LE / UTF-16BE via alternating NUL bytes in the first 4 bytes.
+        # Why: Some .NET builds and attacker-crafted .compiled files omit BOMs, which breaks default UTF-8 decoding.
         if ($RawBytes.Length -ge 4 -and -not ($RawBytes[0] -eq 0xFF -and $RawBytes[1] -eq 0xFE) -and -not ($RawBytes[0] -eq 0xFE -and $RawBytes[1] -eq 0xFF) -and -not ($RawBytes[0] -eq 0xEF -and $RawBytes[1] -eq 0xBB -and $RawBytes[2] -eq 0xBF)) {
             if ($RawBytes[1] -eq 0x00 -and $RawBytes[3] -eq 0x00) {
                 return [System.Text.Encoding]::Unicode.GetString($RawBytes).TrimStart([char]0xFEFF)
@@ -190,6 +324,7 @@ function Read-CompiledXmlText {
                 return [System.Text.Encoding]::BigEndianUnicode.GetString($RawBytes).TrimStart([char]0xFEFF)
             }
         }
+        # Step 3: Fall back to StreamReader BOM auto-detection (handles UTF-8, UTF-8 BOM, and UTF-16 with BOM).
         $sr = New-Object System.IO.StreamReader($ms, [System.Text.Encoding]::UTF8, $true)
         return $sr.ReadToEnd().TrimStart([char]0xFEFF)
     } finally {
@@ -211,6 +346,7 @@ function Get-SafeChildItems {
         [ref]$AccessDeniedFlag,
         [int]$MaxDepth = 12
     )
+    # Step 1: Validate root path and seed an iterative traversal stack (prevents recursion overflow).
     $results = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
     if ([string]::IsNullOrWhiteSpace($RootPath) -or -not (Test-Path -LiteralPath $RootPath -ErrorAction SilentlyContinue)) {
         return $results
@@ -218,15 +354,17 @@ function Get-SafeChildItems {
     $stack = New-Object 'System.Collections.Generic.Stack[object]'
     $stack.Push([PSCustomObject]@{ Path = $RootPath; Depth = 0 })
 
+    # Step 2: Walk directories iteratively while respecting the script runtime budget.
     while ($stack.Count -gt 0) {
         if (Test-BudgetExceeded) { break }
         $curr = $stack.Pop()
         try {
             $dirInfo = New-Object System.IO.DirectoryInfo($curr.Path)
-            # Skip reparse junctions that loop
+            # Why: Skip NTFS reparse junctions below depth 0 so cyclic links cannot hang the scan.
             if (($dirInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and $curr.Depth -gt 0) {
                 continue
             }
+            # Step 3: Collect matching files in the current directory using case-insensitive suffix matching.
             foreach ($file in $dirInfo.GetFiles()) {
                 if ($null -eq $IncludeExtensions -or $IncludeExtensions.Count -eq 0) {
                     $results.Add($file)
@@ -239,15 +377,17 @@ function Get-SafeChildItems {
                     }
                 }
             }
+            # Step 4: Queue child subdirectories up to MaxDepth.
             if ($curr.Depth -lt $MaxDepth) {
                 foreach ($sub in $dirInfo.GetDirectories()) {
                     $stack.Push([PSCustomObject]@{ Path = $sub.FullName; Depth = ($curr.Depth + 1) })
                 }
             }
         } catch [System.UnauthorizedAccessException] {
+            # Why: Mark partial coverage on permission denial without halting the rest of the tree.
             if ($null -ne $AccessDeniedFlag) { $AccessDeniedFlag.Value = $true }
         } catch {
-            # Ignore transient missing/locked subdirectories cleanly
+            # Why: Ignore transient missing or locked subdirectories cleanly.
         }
     }
     return $results
@@ -261,11 +401,13 @@ function Get-IisApplicationHostInfo {
         to extract physical webroots, site log directories, and global log defaults.
     #>
     param([string]$ConfigOverride)
+    # Step 1: Select applicationHost.config path (override or standard inetsrv\Config location) and initialize output object.
     $cfgPath = if (-not [string]::IsNullOrWhiteSpace($ConfigOverride)) {
         $ConfigOverride
     } else {
         Join-Path $env:SystemRoot 'System32\inetsrv\Config\applicationHost.config'
     }
+    # Initialize structured return object for site webroots, log directories, and AppPool identity summaries.
     $info = [PSCustomObject]@{
         ConfigPath           = $cfgPath
         Exists               = $false
@@ -277,6 +419,7 @@ function Get-IisApplicationHostInfo {
         DontLogConfigured    = $false
         SharedPoolIdentities = New-Object 'System.Collections.Generic.List[string]'
     }
+    # Step 2: Read applicationHost.config via shared handle; record Exists/AccessDenied cleanly if absent or blocked.
     if (-not (Test-Path -LiteralPath $cfgPath -ErrorAction SilentlyContinue)) {
         return $info
     }
@@ -287,6 +430,7 @@ function Get-IisApplicationHostInfo {
         return $info
     }
     try {
+        # Step 3: Parse XML and inspect global siteDefaults log settings.
         [xml]$xml = $raw
         $defaultLogDir = $null
         $siteDefaultsNode = $xml.SelectSingleNode('/configuration/system.applicationHost/sites/siteDefaults/logFile')
@@ -294,6 +438,7 @@ function Get-IisApplicationHostInfo {
             if ($siteDefaultsNode.HasAttribute('enabled') -and $siteDefaultsNode.GetAttribute('enabled') -ieq 'false') {
                 $info.LoggingDisabledSites.Add('siteDefaults')
             }
+            # Expand any %SystemDrive% tokens in default IIS log directory path.
             if ($siteDefaultsNode.HasAttribute('directory')) {
                 $defaultLogDir = [Environment]::ExpandEnvironmentVariables($siteDefaultsNode.GetAttribute('directory'))
                 if (-not [string]::IsNullOrWhiteSpace($defaultLogDir)) {
@@ -302,7 +447,7 @@ function Get-IisApplicationHostInfo {
             }
         }
 
-        # Check <httpLogging dontLog="true" /> anywhere in applicationHost.config
+        # Step 4: Check for <httpLogging dontLog="true" /> directives anywhere in applicationHost.config.
         $dontLogNodes = $xml.SelectNodes('//httpLogging[@dontLog]')
         foreach ($dl in $dontLogNodes) {
             if ($dl.GetAttribute('dontLog') -ieq 'true') {
@@ -310,13 +455,14 @@ function Get-IisApplicationHostInfo {
             }
         }
 
-        # Enumerate Application Pool identities to detect shared HKCU\AutoGenKeyV4 risk
+        # Step 5: Enumerate Application Pool identities to detect shared HKCU\AutoGenKeyV4 risk across pools.
         $identityCounts = @{}
         $pools = $xml.SelectNodes('/configuration/system.applicationHost/applicationPools/add')
         foreach ($pool in $pools) {
             $pm = $pool.SelectSingleNode('processModel')
             $idType = if ($null -ne $pm -and $pm.HasAttribute('identityType')) { $pm.GetAttribute('identityType') } else { 'ApplicationPoolIdentity' }
             $userName = if ($null -ne $pm -and $pm.HasAttribute('userName')) { $pm.GetAttribute('userName') } else { '' }
+            # Resolve effective shared identity key (built-in service accounts or explicit SpecificUser accounts).
             $effId = if ($idType -ieq 'SpecificUser' -and -not [string]::IsNullOrWhiteSpace($userName)) {
                 "SpecificUser:$userName"
             } elseif ($idType -in @('NetworkService', 'LocalService', 'LocalSystem')) {
@@ -329,12 +475,14 @@ function Get-IisApplicationHostInfo {
                 $identityCounts[$effId]++
             }
         }
+        # Record any identity used by more than one AppPool.
         foreach ($kv in $identityCounts.GetEnumerator()) {
             if ($kv.Value -gt 1) {
                 $info.SharedPoolIdentities.Add("$($kv.Key) ($($kv.Value) pools)")
             }
         }
 
+        # Step 6: Extract every IIS site's log directory and every virtualDirectory physicalPath (used as allowed webroots).
         $sites = $xml.SelectNodes('/configuration/system.applicationHost/sites/site')
         if ($null -ne $sites) {
             $info.SiteCount = $sites.Count
@@ -342,10 +490,12 @@ function Get-IisApplicationHostInfo {
                 $siteName = $site.GetAttribute('name')
                 $siteId = $site.GetAttribute('id')
                 $siteLog = $site.SelectSingleNode('logFile')
+                # Check per-site logFile overrides or inherit the global siteDefaults log directory.
                 if ($null -ne $siteLog) {
                     if ($siteLog.HasAttribute('enabled') -and $siteLog.GetAttribute('enabled') -ieq 'false') {
                         $info.LoggingDisabledSites.Add($siteName)
                     }
+                    # Add both the configured base log directory and the per-site W3SVC<id> subfolder.
                     if ($siteLog.HasAttribute('directory')) {
                         $dir = [Environment]::ExpandEnvironmentVariables($siteLog.GetAttribute('directory'))
                         if (-not [string]::IsNullOrWhiteSpace($dir)) {
@@ -359,6 +509,7 @@ function Get-IisApplicationHostInfo {
                     $info.LogDirs.Add((Join-Path $defaultLogDir "W3SVC$siteId"))
                 }
 
+                # Why: Collecting every virtualDirectory physicalPath ensures custom sites are treated as legitimate webroots.
                 $vdirs = $site.SelectNodes('.//virtualDirectory[@physicalPath]')
                 foreach ($vd in $vdirs) {
                     $pp = [Environment]::ExpandEnvironmentVariables($vd.GetAttribute('physicalPath'))
@@ -369,7 +520,7 @@ function Get-IisApplicationHostInfo {
             }
         }
     } catch {
-        # Ignore malformed XML cleanly; caller falls back to default paths
+        # Why: Ignore malformed XML cleanly so the caller still falls back to default IIS webroot paths.
     }
     return $info
 }
@@ -390,6 +541,7 @@ function New-CheckResult {
         [string]$Meaning,
         [object[]]$EvidenceItems = @()
     )
+    # Why: Standardize schema across all 8 NemesIIS triage checks for consistent console and JSON reporting.
     return [PSCustomObject]@{
         CheckId       = $CheckId
         Title         = $Title
@@ -411,11 +563,14 @@ function Write-SafeUtf8Csv {
         [object[]]$Records,
         [string]$OutPath
     )
+    # Step 1: Ensure destination directory exists when an export path is provided.
     if ([string]::IsNullOrWhiteSpace($OutPath)) { return }
     $parent = Split-Path -Parent $OutPath
     if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-Path -LiteralPath $parent -ErrorAction SilentlyContinue)) {
         New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop | Out-Null
     }
+    # Step 2: Prefix any string field starting with a spreadsheet formula trigger (=,+,-, @, Tab, CR) with a single quote.
+    # Why: Attacker-crafted virtualPath strings inside .compiled XML could otherwise execute Excel formulas when reviewed.
     $safe = New-Object 'System.Collections.Generic.List[object]'
     foreach ($rec in $Records) {
         $ht = [ordered]@{}
@@ -428,6 +583,7 @@ function Write-SafeUtf8Csv {
         }
         $safe.Add([PSCustomObject]$ht)
     }
+    # Step 3: Write UTF-8 (no BOM) CSV lines to disk.
     $csvLines = $safe | ConvertTo-Csv -NoTypeInformation
     [System.IO.File]::WriteAllLines($OutPath, $csvLines, (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -449,6 +605,7 @@ function Write-ChecklistOutput {
         [int]$MaxEvidenceLines = 8
     )
 
+    # Step 1: Determine current token elevation (SYSTEM / Admin / Limited) for banner and JSON context.
     $elevation = 'Limited'
     try {
         $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -456,6 +613,7 @@ function Write-ChecklistOutput {
         elseif ((New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $elevation = 'Admin' }
     } catch {}
 
+    # Step 2: Print header banner unless suppressed by -QuietBanner.
     if (-not $QuietBanner) {
         Write-Output '========================================================================'
         Write-Output $ScriptTitle
@@ -466,11 +624,13 @@ function Write-ChecklistOutput {
         Write-Output '========================================================================'
     }
 
+    # Step 3: Print concise verdict, coverage, Why (bounded to 450 chars), and plain-English Meaning.
     $whyOut = if ($Result.Why.Length -gt 450) { $Result.Why.Substring(0, 447) + '...' } else { $Result.Why }
     Write-Output "[$($Result.Status)] $($Result.CheckId) (Coverage: $($Result.Coverage))"
     Write-Output "  Why    : $whyOut"
     Write-Output "  Meaning: $($Result.Meaning)"
 
+    # Step 4: Print bounded top non-benign evidence lines when status is Probable or Positive.
     if ($Result.Status -ne 'Clear' -and $null -ne $Result.EvidenceItems -and $Result.EvidenceItems.Count -gt 0) {
         $interesting = @($Result.EvidenceItems | Where-Object {
             ($null -eq $_.Classification -or $_.Classification -ne 'Benign') -and
@@ -479,6 +639,7 @@ function Write-ChecklistOutput {
         if ($interesting.Count -gt 0) {
             Write-Output "  Top Evidence (showing $([Math]::Min($MaxEvidenceLines, $interesting.Count)) of $($interesting.Count)):"
             $shown = 0
+            # Why: Format key=value pairs truncated at 120 chars so Defender LR / Falcon RTR output stays concise.
             foreach ($ev in $interesting) {
                 if ($shown -ge $MaxEvidenceLines) { break }
                 $parts = New-Object 'System.Collections.Generic.List[string]'
@@ -488,20 +649,24 @@ function Write-ChecklistOutput {
                     if ($v.Length -gt 120) { $v = $v.Substring(0, 117) + '...' }
                     $parts.Add("$($prop.Name)=$v")
                 }
+                # Emit the pipe-delimited summary line and increment the displayed counter.
                 Write-Output ("    - " + ($parts -join ' | '))
                 $shown++
             }
         }
     }
 
+    # Step 5: Emit total elapsed runtime.
     Write-Output "ElapsedSeconds: $([Math]::Round($script:Stopwatch.Elapsed.TotalSeconds, 2))"
 
+    # Step 6: Optionally serialize the complete result payload (including Benign records) to UTF-8 JSON.
     if (-not [string]::IsNullOrWhiteSpace($JsonOutPath)) {
         try {
             $parentDir = Split-Path -Parent $JsonOutPath
             if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir -ErrorAction SilentlyContinue)) {
                 New-Item -ItemType Directory -Path $parentDir -Force -ErrorAction Stop | Out-Null
             }
+            # Build JSON envelope with host metadata and full un-truncated check evidence.
             $payload = [PSCustomObject]@{
                 Hostname  = $env:COMPUTERNAME
                 RunUtc    = (Get-Date).ToUniversalTime().ToString('o')
@@ -509,6 +674,7 @@ function Write-ChecklistOutput {
                 Elevation = $elevation
                 Check     = $Result
             }
+            # Write UTF-8 (no BOM) JSON to disk; warn cleanly instead of throwing on permission failure.
             $jsonText = $payload | ConvertTo-Json -Depth 6
             [System.IO.File]::WriteAllText($JsonOutPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
             Write-Output "JsonReportWritten: $JsonOutPath"
@@ -518,8 +684,19 @@ function Write-ChecklistOutput {
     }
 }
 
-# Verified 64-char SHA-256 malware hashes from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar,
-# plus Wave 1 NemesIIS threat intel (Unit 42, Acronis TRU, Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Talos, Ben Young, pseudosu)
+# ========================================================================
+# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (192 VERIFIED MALWARE HASHES)
+# ========================================================================
+# What this table is:
+#   An offline lookup dictionary mapping lowercase 64-char SHA-256 hashes of known NemesIIS
+#   breakout .compiled files, compiled App_Web_*.dll payloads, webshells, loaders, BYOVD drivers,
+#   ransomware, RATs, and miners to human-readable family/source labels.
+# Where the hashes come from:
+#   Public advisories from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar, Palo Alto Unit 42,
+#   Acronis TRU, Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Cisco Talos, Field Effect,
+#   Ben Young, pseudosu, Divert, r3nzsec, watchTowr, and Lupovis.
+# Why it is embedded inline:
+#   Ensures 100% standalone, offline execution in Live Response / Falcon RTR with zero cloud lookups.
 $script:MaliciousSha256Catalog = @{
     '99e2740d5b3ce0b2d3b72e624530c20a48343333288eee41fa0cdd830abfefd9' = 'godpotato_loader.exe / NmsLoader (Blackfish)'
     'fb603f9e5a3031e03a857e80e410dd78eac34bc43cb0005db73d61b860a1d349' = 'yk_aio.dll VPP Rootkit/Miner (Blackfish)'
@@ -728,6 +905,7 @@ function Invoke-Check06TempAspNetFiles {
         [string[]]$WebRoots,
         [string[]]$TempAspNetOverrides
     )
+    # Step 1: Initialize evidence accumulators, verdict lists, and deduplicated Temporary ASP.NET Files directory list.
     $evidence = New-Object 'System.Collections.Generic.List[object]'
     $candidatePaths = New-Object 'System.Collections.Generic.List[string]'
     $positives = New-Object 'System.Collections.Generic.List[string]'
@@ -737,11 +915,13 @@ function Invoke-Check06TempAspNetFiles {
     $aspNetDirs = New-Object 'System.Collections.Generic.List[string]'
     $seenAspDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
+    # Step 2: Populate Temporary ASP.NET Files roots (either caller overrides or all 32/64-bit .NET Framework caches + custom tempDirectory).
     if ($TempAspNetOverrides.Count -gt 0) {
         foreach ($d in $TempAspNetOverrides) {
             if ($seenAspDirs.Add($d)) { $aspNetDirs.Add($d) }
         }
     } else {
+        # Step 2a: Add standard 32-bit and 64-bit .NET Framework v4 and v2 Temporary ASP.NET Files folders.
         foreach ($rel in @(
             'Microsoft.NET\Framework64\v4.0.30319\Temporary ASP.NET Files',
             'Microsoft.NET\Framework\v4.0.30319\Temporary ASP.NET Files',
@@ -751,8 +931,10 @@ function Invoke-Check06TempAspNetFiles {
             $p = Join-Path $env:SystemRoot $rel
             if ($seenAspDirs.Add($p)) { $aspNetDirs.Add($p) }
         }
-        # Discover custom <compilation tempDirectory="..."> in machine.config, Framework web.config, and site web.config files
+        # Step 2b: Scan machine.config, Framework web.config, and site web.config for custom <compilation tempDirectory="..."> overrides.
+        # Why: Some enterprise IIS apps relocate ASP.NET compilation caches off C:\Windows to a separate volume.
         $tempDirCfgs = New-Object 'System.Collections.Generic.List[string]'
+        # Queue all 32-bit and 64-bit .NET Framework v4 and v2 machine.config / web.config files.
         foreach ($fwRel in @(
             'Microsoft.NET\Framework64\v4.0.30319\Config\machine.config',
             'Microsoft.NET\Framework64\v4.0.30319\Config\web.config',
@@ -765,9 +947,11 @@ function Invoke-Check06TempAspNetFiles {
         )) {
             $tempDirCfgs.Add((Join-Path $env:SystemRoot $fwRel))
         }
+        # Also add every discovered site's web.config and extract any custom tempDirectory attribute.
         foreach ($wr in $WebRoots) {
             $tempDirCfgs.Add((Join-Path $wr 'web.config'))
         }
+        # Read each unique config file and add any custom <compilation tempDirectory="..."> path to the scan list.
         foreach ($cfgFile in ($tempDirCfgs | Select-Object -Unique)) {
             if (Test-Path -LiteralPath $cfgFile -ErrorAction SilentlyContinue) {
                 $rawWc = Read-TextFileShared -Path $cfgFile
@@ -779,6 +963,7 @@ function Invoke-Check06TempAspNetFiles {
         }
     }
 
+    # Step 3: Initialize summary counters and build the list of allowed physical webroot prefixes.
     $totalCompiled = 0
     $recentCompiled = 0
     $positiveCompiled = 0
@@ -787,7 +972,7 @@ function Invoke-Check06TempAspNetFiles {
     $orphanedFileDeps = 0
     $existingDirCount = 0
 
-    # Allowed webroot prefixes for physical <filedep name="C:\..."> validation
+    # Why: Physical <filedep name="C:\..."> entries are validated against these prefixes to flag out-of-webroot compiles.
     $allowedWebPrefixes = New-Object 'System.Collections.Generic.List[string]'
     foreach ($wr in $WebRoots) {
         if (-not [string]::IsNullOrWhiteSpace($wr)) { $allowedWebPrefixes.Add($wr.TrimEnd('\') + '\') }
@@ -800,28 +985,31 @@ function Invoke-Check06TempAspNetFiles {
         $allowedWebPrefixes.Add($stdWr)
     }
 
-    # VB CodeDOM #ExternalSource breakout signature (UTF-8, HTML-encoded, Unicode fullwidth/low-9/NEL, and UTF-16LE aware)
+    # Step 4: Compile NemesIIS VB CodeDOM #ExternalSource breakout signatures (keywords + Unicode/HTML quote-line breakouts).
+    # Why: NemesIIS exploits VB parser line/quote handling (including Unicode fullwidth quotes and U+2028/U+2029/U+0085 line breaks).
     $breakoutKeywordsRegex = '(?i)(#ExternalSource|Shared\s+Sub\s+New|HttpContext\.Current|#If\s+P=0|#Const\s+P=1|#EndIf|WinSxS|aspnet_webadmin|asp\.netwebadminfiles|WScript\.Shell|Process\.Start)'
     $breakoutQuoteLineRegex = '(?:"|&quot;|\u201C|\u201D|\u201E|\uFF02)\s*(?:,|\uFF0C|\uFF0C)\s*[-+]?\d+[sSiIlLdDfFrR%@!#&]*\s*(?:\)|\uFF09)\s*(?:\u2028|\u2029|\u0085|\u2CD8|&#x[0-9A-Fa-f]+;|&#\d+;)'
     $budgetHit06 = $false
 
+    # Step 5: Walk each discovered Temporary ASP.NET Files directory.
     foreach ($dir in $aspNetDirs) {
         if (Test-BudgetExceeded) { $budgetHit06 = $true; break }
         if (-not (Test-Path -LiteralPath $dir -ErrorAction SilentlyContinue)) { continue }
         $existingDirCount++
-        # Inspect preStartInitList.web (natively created by ASP.NET 4.x on normal sites);
-        # NEVER flag on timestamp alone - only flag if contents reference suspicious/untrusted assemblies or drop paths (Unit 42 YK PHOENIX).
+
+        # Step 5a: Inspect preStartInitList.web files for malicious pre-application-start persistence (Unit 42 YK PHOENIX).
+        # Why: ASP.NET 4.x creates preStartInitList.web normally on clean sites, so NEVER flag on timestamp alone;
+        # only escalate if the parsed text references known malicious assemblies or suspicious drop folders.
         $preStartFiles = Get-SafeChildItems -RootPath $dir -IncludeExtensions @('.web') -AccessDeniedFlag ([ref]$accessDenied) -MaxDepth 8 | Where-Object { $_.Name -ieq 'preStartInitList.web' }
         foreach ($psf in $preStartFiles) {
             $psBytes = Read-FileBytesShared -Path $psf.FullName -MaxBytes 1048576
             if ($null -eq $psBytes -or $psBytes.Length -eq 0) { continue }
             $psText = Read-CompiledXmlText -RawBytes $psBytes
             if ([string]::IsNullOrWhiteSpace($psText)) { continue }
-            # Skip purely standard empty/comment/Microsoft.Web/System.Web baseline entries cleanly; inspect parsed lines for malicious indicators
             $psLines = @($psText -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
             $suspLines = New-Object 'System.Collections.Generic.List[string]'
             foreach ($pl in $psLines) {
-                # Only treat App_Web_ as suspicious when paired with explicit path-separated drop folders (prevents FP on App_Web_uploads.aspx.*)
+                # Why: Require explicit path separators around Temp/uploads/ProgramData when matching App_Web_ so benign pages like App_Web_uploads.aspx.* never false-positive.
                 $isDirectMalPreStart = ($pl -match '(?i)(yk_aio|NmsLoader|nmsldr|WinSxS|NEMESIIS|Windows\\Temp|SystemTemp|ProgramData|Users\\Public|RegisterVirtualPathProviderInternal)')
                 $isAppWebSuspPath = ($pl -match '(?i)App_Web_' -and $pl -match '(?i)((\\|/)(Temp|uploads|ProgramData|Users\\Public|App_Data)(\\|/)|WinSxS)')
                 if ($isDirectMalPreStart -or $isAppWebSuspPath) {
@@ -835,6 +1023,7 @@ function Invoke-Check06TempAspNetFiles {
             }
         }
 
+        # Step 5b: Enumerate all .compiled manifest files under this cache root.
         $compiledFiles = Get-SafeChildItems -RootPath $dir -IncludeExtensions @('.compiled') -AccessDeniedFlag ([ref]$accessDenied) -MaxDepth 8
 
         foreach ($cf in $compiledFiles) {
@@ -843,9 +1032,9 @@ function Invoke-Check06TempAspNetFiles {
             $isRecent = ($cf.CreationTimeUtc -ge $SinceUtc -or $cf.LastWriteTimeUtc -ge $SinceUtc)
             if ($isRecent) { $recentCompiled++ }
 
+            # Step 5c: Read raw bytes and decode across BOM/UTF-8/UTF-16LE so encoded breakout payloads are always visible as text.
             $rawBytes = Read-FileBytesShared -Path $cf.FullName -MaxBytes 5242880
             if ($null -eq $rawBytes) { continue }
-            # Decode via BOM / NUL-byte detection (supports UTF-8 BOM, UTF-16LE, UTF-16BE) so [xml] & regex fallback never fail on UTF-16
             $decodedXmlText = Read-CompiledXmlText -RawBytes $rawBytes
             $utf8Text = [System.Text.Encoding]::UTF8.GetString($rawBytes).TrimStart([char]0xFEFF)
             $utf16Text = [System.Text.Encoding]::Unicode.GetString($rawBytes)
@@ -858,7 +1047,7 @@ function Invoke-Check06TempAspNetFiles {
             $fileHashAttr = ''
             $fileDeps = New-Object 'System.Collections.Generic.List[string]'
 
-            # Parse <preserve ...><filedeps><filedep name="..."/></filedeps></preserve> XML safely
+            # Step 5d: Parse the <preserve ...><filedeps><filedep name="..."/></filedeps></preserve> XML safely as text.
             try {
                 [xml]$cxml = $decodedXmlText
                 if ($null -ne $cxml.preserve) {
@@ -867,6 +1056,7 @@ function Invoke-Check06TempAspNetFiles {
                     $typeName = [string]$cxml.preserve.GetAttribute('type')
                     $hashAttr = [string]$cxml.preserve.GetAttribute('hash')
                     $fileHashAttr = [string]$cxml.preserve.GetAttribute('filehash')
+                    # Extract every <filedep name="..."> dependency recorded at compilation time.
                     $depNodes = $cxml.SelectNodes('//filedep[@name]')
                     foreach ($dn in $depNodes) {
                         $dnVal = [string]$dn.GetAttribute('name')
@@ -874,7 +1064,8 @@ function Invoke-Check06TempAspNetFiles {
                     }
                 }
             } catch {
-                # Malformed/injected XML (e.g., unescaped chars in virtualPath) falls back to regex + HtmlDecode on decoded text
+                # Why: NemesIIS payloads often inject unescaped quotes/characters into virtualPath, breaking strict XML parsing;
+                # fall back to regex extraction plus HtmlDecode so we still recover virtualPath, assembly, and filedeps.
                 if ($decodedXmlText -match 'virtualPath="([^"]*)"') { $virtualPath = $Matches[1] }
                 if ($decodedXmlText -match 'assembly="([^"]*)"') { $assemblyName = [System.Net.WebUtility]::HtmlDecode($Matches[1]) }
                 if ($decodedXmlText -match 'type="([^"]*)"') { $typeName = [System.Net.WebUtility]::HtmlDecode($Matches[1]) }
@@ -885,10 +1076,11 @@ function Invoke-Check06TempAspNetFiles {
                 }
             }
 
+            # Step 5e: Test decoded manifest text and virtualPath for VB CodeDOM breakout indicators.
             $decodedVp = [System.Net.WebUtility]::HtmlDecode($virtualPath)
             $isBreakout = ($combinedText -match $breakoutKeywordsRegex) -or ($decodedVp -match $breakoutQuoteLineRegex) -or ($combinedText -match $breakoutQuoteLineRegex)
 
-            # Check anomalous filedeps (traversal, WinSxS, (X(, uploads/temp/App_Data/ProgramData/Users\Public, outside webroot, or missing physical .aspx/.ashx/.asmx on Dec 8+ compiles)
+            # Step 5f: Validate every <filedep> and virtualPath for traversal, out-of-webroot paths, drop folders, or deleted source files.
             $anomalousDep = $false
             $missingDep = $false
             $depOutsideRoot = $false
@@ -897,6 +1089,7 @@ function Invoke-Check06TempAspNetFiles {
                     $anomalousDep = $true
                 }
                 if ($dep -match '^[A-Za-z]:\\') {
+                    # Check whether this physical dependency path starts with one of our known IIS webroots.
                     $matchedPrefix = $null
                     foreach ($pref in $allowedWebPrefixes) {
                         if ($dep.StartsWith($pref, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -904,19 +1097,20 @@ function Invoke-Check06TempAspNetFiles {
                             break
                         }
                     }
+                    # Flag dependencies outside all known webroots (and escalate staging folders like Temp/uploads/ProgramData).
                     if ($null -eq $matchedPrefix) {
                         $depOutsideRoot = $true
                         if ($dep -match '(?i)(\\Temp\\|\\App_Data\\|\\uploads\\|\\ProgramData\\|\\Users\\Public\\)') {
                             $anomalousDep = $true
                         }
                     } else {
-                        # Check only the relative portion inside the webroot so tests hosted under %TEMP% do not false-positive
+                        # Why: Inspect only the relative subpath beneath the webroot so lab/test fixtures hosted under %TEMP% do not false-positive.
                         $relDep = $dep.Substring($matchedPrefix.Length)
                         if ($relDep -match '(?i)(^|\\)(App_Data|uploads|temp)(\\|$)|\.\.') {
                             $anomalousDep = $true
                         }
                     }
-                    # Flag missing physical .aspx/.ashx/.asmx if compiled on/after Dec 8 OR residing under anomalous uploads/App_Data/Temp (timestomp-safe)
+                    # Why: A missing physical .aspx/.ashx/.asmx on a recent or anomalous compile indicates a deleted/transient webshell (timestomp-safe).
                     if ($dep -match '(?i)\.(aspx|ashx|asmx)$' -and ($isRecent -or $anomalousDep -or $depOutsideRoot) -and -not (Test-Path -LiteralPath $dep -ErrorAction SilentlyContinue)) {
                         $missingDep = $true
                         $orphanedFileDeps++
@@ -929,7 +1123,8 @@ function Invoke-Check06TempAspNetFiles {
                 $depOutsideRoot = $true
             }
 
-            # Locate linked App_Web_*.dll in the same Temporary ASP.NET Files directory (DO NOT use imphash)
+            # Step 5g: Locate the correlated App_Web_*.dll sibling in the same cache directory and scan raw bytes (NEVER load/execute it).
+            # Why: We intentionally avoid imphash (all .NET assemblies share mscoree.dll!_CorDllMain) and instead use SHA-256 + byte string markers.
             $linkedDllPath = ''
             $linkedDllExists = $false
             $linkedDllSha = ''
@@ -942,10 +1137,11 @@ function Invoke-Check06TempAspNetFiles {
                     $linkedDllPath = $candDll
                     $linkedDllSha = Get-SafeFileSha256 -Path $candDll
                     $candidatePaths.Add($candDll)
-                    # Scan linked App_Web_*.dll for NemesIIS PoC strings on breakout OR Dec 8+ compilations
+                    # Why: Only spend CPU scanning raw DLL bytes when the compile is suspicious OR happened in the incident window.
                     if ($isBreakout -or $anomalousDep -or $depOutsideRoot -or $missingDep -or $isRecent) {
                         $dllBytes = Read-FileBytesShared -Path $candDll -MaxBytes 5242880
                         if ($null -ne $dllBytes) {
+                            # Decode both ASCII and UTF-16LE views of the binary to spot embedded .NET metadata/strings safely.
                             $dllAscii = [System.Text.Encoding]::ASCII.GetString($dllBytes)
                             $dllWide = [System.Text.Encoding]::Unicode.GetString($dllBytes)
                             foreach ($m in @('NEMESIIS-RCE:', 'X-NemesIIS', 'WScript.Shell', 'CreateObject', 'Shared Sub New', '_shared_sub_new_', '_end_externalsource_')) {
@@ -959,14 +1155,16 @@ function Invoke-Check06TempAspNetFiles {
                 }
             }
 
+            # Step 5h: Classify this .compiled entry (Positive vs Probable vs Benign) with anti-FP corroboration on CreateObject.
             $classification = 'Benign'
             $reasonDetail = 'Normal application compilation route'
-            # Standalone CreateObject in an App_Web DLL (without WScript.Shell/Shell.Application/CodeDOM markers) rates Probable rather than Positive
+            # Why: Legitimate legacy VB.NET web apps sometimes call CreateObject for COM/Excel; require shell/FSO corroboration for Positive.
             $highConfDllMarkers = @($linkedDllMarkers | Where-Object { $_ -ne 'CreateObject' })
             $hasCorroboratedCreateObj = ($linkedDllMarkers -contains 'CreateObject') -and (
                 $dllAscii -match '(?i)(WScript\.Shell|Shell\.Application|WScript\.Network|Scripting\.FileSystemObject)' -or
                 $dllWide -match '(?i)(WScript\.Shell|Shell\.Application|WScript\.Network|Scripting\.FileSystemObject)'
             )
+            # Assign Positive for CodeDOM breakouts or high-confidence DLL markers; Probable for standalone CreateObject or anomalous/orphaned filedeps.
             if ($isBreakout -or $highConfDllMarkers.Count -gt 0 -or $hasCorroboratedCreateObj) {
                 $classification = 'Positive'
                 $positiveCompiled++
@@ -974,6 +1172,7 @@ function Invoke-Check06TempAspNetFiles {
                 $dllInfo = if ($linkedDllExists) { "linked $(Split-Path -Leaf $linkedDllPath) (SHA256: $linkedDllSha$(if ($linkedDllMarkers.Count -gt 0) { ", strings: $($linkedDllMarkers -join ',')" }))" } else { "assembly=$assemblyName (DLL absent)" }
                 $positives.Add(".compiled / App_Web NemesIIS hit in $($cf.FullName) [$dllInfo]")
             } elseif ($linkedDllMarkers -contains 'CreateObject') {
+                # Cap standalone CreateObject strings (without shell/FSO markers) at Probable to avoid legacy VB.NET false positives.
                 $classification = 'Probable'
                 $probableCompiled++
                 $reasonDetail = 'Linked App_Web DLL contains standalone CreateObject string without shell/FSO markers'
@@ -981,6 +1180,7 @@ function Invoke-Check06TempAspNetFiles {
                     $probables.Add("[$($cf.Name)] Standalone CreateObject in linked App_Web DLL: $linkedDllPath")
                 }
             } elseif ($anomalousDep -or $depOutsideRoot -or ($isRecent -and $missingDep)) {
+                # Escalate out-of-webroot paths or recent missing physical dependencies to Probable for analyst verification.
                 $classification = 'Probable'
                 $probableCompiled++
                 $reasonTxt = @()
@@ -992,7 +1192,7 @@ function Invoke-Check06TempAspNetFiles {
                 $benignCompiled++
             }
 
-            # Store full parsed record in EvidenceItems (keeps console output concise while JSON/Acquire exports full details)
+            # Step 5i: Record the complete parsed inventory row for JSON and optional CompiledFilesInventory.csv export.
             $evidence.Add([PSCustomObject]@{
                 CompiledPath      = $cf.FullName
                 CreationTimeUtc   = $cf.CreationTimeUtc.ToString('o')
@@ -1002,6 +1202,7 @@ function Invoke-Check06TempAspNetFiles {
                 Reason            = $reasonDetail
                 VirtualPath       = $decodedVp.Substring(0, [Math]::Min(200, $decodedVp.Length))
                 Assembly          = $assemblyName
+                # Correlated DLL existence, type metadata, hashes, and byte-string marker columns
                 AssemblyDllExists = $linkedDllExists
                 Type              = $typeName
                 Hash              = $hashAttr
@@ -1015,7 +1216,7 @@ function Invoke-Check06TempAspNetFiles {
         }
     }
 
-    # Standalone SHA-256 verification of linked App_Web_*.dll artifacts against the 192 NemesIIS hash catalog
+    # Step 6: Cross-check all discovered linked App_Web_*.dll and flagged files against the 192-hash NemesIIS catalog.
     $seenDllHash = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($cp in $candidatePaths) {
         if (Test-BudgetExceeded) { $budgetHit06 = $true; break }
@@ -1026,6 +1227,7 @@ function Invoke-Check06TempAspNetFiles {
         }
     }
 
+    # Step 7: Compute final Coverage, Status, summary counts, and plain-English analyst guidance.
     $coverage = if ($existingDirCount -eq 0 -and $accessDenied) { 'AccessDenied' } elseif ($existingDirCount -eq 0) { 'Absent' } elseif ($accessDenied -or $budgetHit06) { 'Partial' } else { 'Verified' }
     $status = if ($positives.Count -gt 0) { 'Positive' } elseif ($probables.Count -gt 0) { 'Probable' } else { 'Clear' }
 
@@ -1050,22 +1252,28 @@ function Invoke-Check06TempAspNetFiles {
     }
 }
 
-# Execute Check 06
+# ========================================================================
+# SCRIPT ENTRY POINT: PARSE ARGUMENTS, DISCOVER WEBROOTS, AND RUN CHECK 06
+# ========================================================================
+# Step 1: Parse -SinceDate strictly as UTC ISO-8601; abort cleanly if invalid.
 $sinceUtc = ConvertTo-UtcDateTime -DateString $SinceDate
 if ($null -eq $sinceUtc) {
     Write-Output "[ERROR] Invalid -SinceDate '$SinceDate'. Use ISO-8601 UTC (e.g., 2026-12-08T00:00:00Z)."
     exit 1
 }
+# Step 2: Resolve overrides and build the deduplicated list of allowed IIS webroots from applicationHost.config + defaults + AdditionalWebRoots.
 $tempAspOverList = Resolve-CommaSeparatedList -InputValues $OverrideTempAspNetDirs
 $appHostInfo = Get-IisApplicationHostInfo -ConfigOverride $OverrideApplicationHostConfig
 $extraWebRootsList = Resolve-CommaSeparatedList -InputValues $AdditionalWebRoots
 $webOverList = Resolve-CommaSeparatedList -InputValues $OverrideWebRoots
 $webRootsAll = New-Object 'System.Collections.Generic.List[string]'
 $seenRoots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+# Use OverrideWebRoots exclusively when supplied; otherwise merge applicationHost.config, IIS defaults, and AdditionalWebRoots.
 if ($webOverList.Count -gt 0) {
     foreach ($r in $webOverList) { if ($seenRoots.Add($r)) { $webRootsAll.Add($r) } }
 } else {
     foreach ($r in $appHostInfo.WebRoots) { if ($seenRoots.Add($r)) { $webRootsAll.Add($r) } }
+    # Add standard built-in IIS/RDWeb/Windows Server webroot locations as a safety fallback.
     foreach ($defRoot in @(
         (Join-Path $env:SystemDrive 'inetpub\wwwroot'),
         (Join-Path $env:SystemRoot 'Web\RDWeb\Pages'),
@@ -1075,9 +1283,11 @@ if ($webOverList.Count -gt 0) {
     }
     foreach ($r in $extraWebRootsList) { if ($seenRoots.Add($r)) { $webRootsAll.Add($r) } }
 }
+# Step 3: Execute Check 06 and emit console checklist output (plus optional JSON).
 $out = Invoke-Check06TempAspNetFiles -SinceUtc $sinceUtc -WebRoots $webRootsAll.ToArray() -TempAspNetOverrides $tempAspOverList
 Write-ChecklistOutput -Result $out.Result -ScriptTitle 'NemesIIS Check 06: Temporary ASP.NET Files (.compiled XML & App_Web_*.dll)' -SinceUtc $sinceUtc -JsonOutPath $JsonOutPath -QuietBanner:$QuietBanner
 
+# Step 4: Optionally export the full formula-safe CompiledFilesInventory.csv when -CsvOutPath is provided.
 if (-not [string]::IsNullOrWhiteSpace($CsvOutPath)) {
     try {
         Write-SafeUtf8Csv -Records $out.Result.EvidenceItems -OutPath $CsvOutPath

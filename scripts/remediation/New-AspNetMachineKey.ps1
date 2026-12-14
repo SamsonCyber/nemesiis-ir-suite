@@ -1,42 +1,109 @@
 <#
 .SYNOPSIS
-    Generates and optionally rotates ASP.NET <machineKey> elements following
-    Microsoft CVE-2026-142748 (NemesIIS) post-compromise remediation guidance.
+    Generates cryptographically random ASP.NET <machineKey> values and optionally rotates them
+    atomically inside web.config (or external configSource XML) after CVE-2026-142748 patching.
 
 .DESCRIPTION
-    Mutating remediation helper (strictly separated from read-only Triage and Acquire).
-    Embeds Microsoft's Link #29 Generate-MachineKey cryptography helper (AES/HMACSHA256
-    defaults with 64-byte CSPRNG validation key, InvariantCulture formatting, and explicit
-    Dispose() cleanup), and optionally rotates <machineKey> inside a target web.config
-    (or external configSource file, relative or absolute) via atomic write-validate-replace
-    after creating a timestamped .bak backup under -WhatIf / -Confirm protection.
+    OPT-IN MUTATING REMEDIATION SCRIPT (strictly separated from read-only Triage and Acquire).
+    Follows Microsoft CVE-2026-142748 (NemesIIS) post-compromise remediation guidance using
+    Microsoft's Link #29 Generate-MachineKey cryptography pattern (AES + HMACSHA256 defaults,
+    64-byte CSPRNG validation key, InvariantCulture hex formatting, deterministic Dispose()).
 
-    IMPORTANT REMEDIATION ORDER:
-      1. Dump w3wp.exe memory BEFORE AppPool recycle, patch, or reboot (if compromised).
-      2. Install Dec 8 .NET + Dec 10 OOB OS updates and perform a full OS reboot.
-      3. Rotate <machineKey> across all web farm nodes simultaneously.
-      4. Test sign-in / ViewState postback and expect a transient Event 1316/4009 burst
-         as old client cookies/ViewState payloads are invalidated.
+    WHY THIS SCRIPT MUST ONLY RUN AFTER MEMORY DUMP, PATCHING, AND FULL OS REBOOT:
+      1. If a server shows compromise indicators, capture w3wp.exe memory FIRST before touching
+         web.config (editing web.config triggers an AppDomain restart that destroys in-memory
+         NemesIIS / YK_AIO / memshell artifacts).
+      2. Rotating <machineKey> BEFORE installing the Dec 8 .NET + Dec 10 OOB OS patches and
+         performing a full OS reboot lets an unpatched attacker simply re-exploit the host and
+         steal the brand-new keys immediately.
+      3. On multi-node IIS web farms, deploy the SAME rotated keys across every node together,
+         recycle AppPools, test sign-in/ViewState postbacks, and expect a brief burst of Event
+         1316 / 4009 entries as old browser cookies and ViewState payloads expire.
 
-    NON-INTERACTIVE / LIVE RESPONSE (Falcon RTR / Defender Live Response):
-      This script sets ConfirmImpact='High'. Always test first with -WhatIf, then pass
-      -Force (preferred when invoking via powershell.exe -File, avoiding PS 5.1 -Confirm:$false
-      string-conversion issues) or -Confirm:$false during unattended Live Response execution.
-      NEVER pass -EmitXml and -AllowSecretOutput in logged RTR sessions unless
-      required for manual web-farm distribution, as raw keys would enter console logs.
+    Step-by-step walkthrough of what this script reads and writes:
+      1. Checks whether weak legacy algorithms (DES, 3DES, MD5, SHA1) were requested and refuses
+         unless -AllowWeakAlgorithms is explicitly passed.
+      2. Generates cryptographically random decryptionKey and 64-byte validationKey bytes with
+         built-in .NET CSPRNG providers and computes non-reversible 12-char SHA-256 fingerprints
+         so raw keys are never leaked to console/RTR transcripts by accident.
+      3. When -WebConfigPath is omitted: writes NOTHING to disk; prints redacted SHA-256
+         fingerprints (or raw XML only when -EmitXml is passed without -RedactOutput).
+      4. When -WebConfigPath is supplied: reads and parses web.config as XML, follows any
+         <machineKey configSource="..."/> redirect (relative or absolute), writes the updated
+         XML to a sibling .tmp file, re-parses the .tmp file on disk to prove valid XML, saves
+         a UTC-timestamped .bak backup (<file>.bak.<UTC>) before touching the live file, and
+         atomically replaces the target via [System.IO.File]::Replace (with retry + automatic
+         rollback from .bak if replacement fails).
+
+    -WhatIf Preview vs -Force Unattended Live Response / PS 5.1 -File Mode:
+      - This script sets ConfirmImpact='High'. Always preview changes first with -WhatIf.
+      - For unattended Defender Live Response, CrowdStrike Falcon RTR, or `powershell.exe -File`
+        invocations, pass -Force (sets $ConfirmPreference='None' cleanly, avoiding Windows
+        PowerShell 5.1's string-conversion pitfall with `-Confirm:$false` over `-File`).
+
+    Security & EDR/AV Safety:
+      - Secret protection: during -WebConfigPath rotation, raw keys are NEVER printed to stdout
+        unless BOTH -EmitXml AND -AllowSecretOutput are explicitly passed (avoid in logged RTR).
+      - Atomic write-validate-replace safety: never truncates live web.config directly; always
+        validates XML on disk and creates a timestamped .bak backup before replacement.
+      - Transient AV/indexer lock retry: retries [System.IO.File]::Replace three times (50/150/300 ms)
+        and restores from .bak if replacement fails.
+      - Zero outbound network calls, zero external PowerShell modules, and zero IIS service restarts
+        initiated by the script itself (Note: IIS automatically recycles the AppDomain when web.config changes).
+
+.PARAMETER DecryptionAlgorithm
+    Symmetric encryption algorithm for <machineKey decryption="...">. Allowed: AES (recommended),
+    DES, 3DES. Legacy DES/3DES are blocked unless -AllowWeakAlgorithms is also passed. Default: 'AES'.
+
+.PARAMETER ValidationAlgorithm
+    HMAC validation algorithm for <machineKey validation="...">. Allowed: HMACSHA256 (recommended),
+    HMACSHA384, HMACSHA512, MD5, SHA1. Legacy MD5/SHA1 require -AllowWeakAlgorithms. Default: 'HMACSHA256'.
+
+.PARAMETER WebConfigPath
+    Optional path to a target ASP.NET web.config file to rotate in place. If <machineKey> uses
+    configSource="...", the external XML file is backed up and rotated automatically instead of
+    corrupting the reference element. When omitted, no files on disk are modified.
+
+.PARAMETER BackupDir
+    Optional directory where the timestamped .bak backup file is saved before replacing the target
+    config. When omitted, the .bak file is written alongside the target config file.
+
+.PARAMETER EmitXml
+    Outputs the full <machineKey ... /> XML element. In standalone mode (no -WebConfigPath), prints
+    raw XML for manual web-farm deployment. With -WebConfigPath, raw XML is still suppressed unless
+    -AllowSecretOutput is also passed. Never use inside logged RTR sessions unless necessary.
+
+.PARAMETER AllowSecretOutput
+    Explicit second opt-in required alongside -EmitXml when -WebConfigPath is used, acknowledging
+    that raw cryptographic key material will be printed to stdout/console transcripts.
+
+.PARAMETER RedactOutput
+    Forces redacted SHA-256 fingerprint output even if -EmitXml was passed.
+
+.PARAMETER AllowWeakAlgorithms
+    Explicit opt-in required to generate legacy DES, 3DES, MD5, or SHA1 keys for older apps that
+    cannot run AES + HMACSHA256.
+
+.PARAMETER Force
+    Suppresses High-impact interactive confirmation prompts by setting $ConfirmPreference = 'None'.
+    Preferred over -Confirm:$false for unattended Live Response, Falcon RTR, and powershell.exe -File.
 
 .EXAMPLE
+    # Microsoft Defender for Endpoint Live Response (preview first with -WhatIf, then apply with -Force):
+    run New-AspNetMachineKey.ps1 -parameters "-WebConfigPath C:\inetpub\wwwroot\web.config -WhatIf"
+    run New-AspNetMachineKey.ps1 -parameters "-WebConfigPath C:\inetpub\wwwroot\web.config -Force"
+
+.EXAMPLE
+    # CrowdStrike Falcon RTR (unattended atomic rotation, prints redacted SHA-256 fingerprints only):
+    runscript -CloudFile="New-AspNetMachineKey.ps1" -CommandLine="-WebConfigPath C:\inetpub\wwwroot\web.config -Force"
+
+.EXAMPLE
+    # Local elevated PowerShell (generate raw XML for manual multi-node web-farm deployment):
     .\New-AspNetMachineKey.ps1 -EmitXml
-    Generates a new AES + HMACSHA256 <machineKey> element for manual deployment.
-    (Do NOT run -EmitXml inside logged RTR transcripts unless manual paste is required.)
 
 .EXAMPLE
+    # Local elevated PowerShell (preview in-place rotation without touching disk):
     .\New-AspNetMachineKey.ps1 -WebConfigPath 'C:\inetpub\wwwroot\web.config' -WhatIf
-    Previews timestamped backup and atomic XML rotation without modifying disk.
-
-.EXAMPLE
-    .\New-AspNetMachineKey.ps1 -WebConfigPath 'C:\inetpub\wwwroot\web.config' -Force
-    Unattended Live Response / Falcon RTR / powershell.exe -File rotation (creates .bak, replaces atomically, prints redacted fingerprints only).
 #>
 
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
@@ -62,9 +129,12 @@ param(
     [switch]$Force
 )
 
+# Enforce strict variable/property checking and clean non-interactive console output.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
+# Why: Setting ConfirmPreference='None' under -Force avoids hanging unattended RTR/Live Response runs
+# and sidesteps PS 5.1 powershell.exe -File parameter-binding bugs with -Confirm:$false.
 if ($Force) {
     $ConfirmPreference = 'None'
 }
@@ -76,13 +146,16 @@ function Get-RedactedKeyFingerprint {
         material is never printed accidentally into RTR, EDR, or terminal logs.
     #>
     param([string]$SecretValue)
+    # Return a clear marker instead of hashing empty/missing key values.
     if ([string]::IsNullOrWhiteSpace($SecretValue)) { return '[UNSET]' }
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
+        # Hash the UTF-8 secret and keep only the first 12 hex chars for safe cross-node verification.
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($SecretValue.Trim())
         $hex = ([System.BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').ToLowerInvariant()
         return "[REDACTED-SHA256:$($hex.Substring(0, 12))]"
     } finally {
+        # Release the SHA256 provider deterministically in PowerShell 5.1.
         $sha.Dispose()
     }
 }
@@ -100,6 +173,7 @@ function Save-XmlDocumentAtomic {
         [string]$BackupPath
     )
 
+    # Place the temporary file in the same directory/volume as TargetPath so File.Replace stays atomic.
     $targetDir = Split-Path -Parent $TargetPath
     $tmpPath = Join-Path $targetDir ("$(Split-Path -Leaf $TargetPath).tmp.$([Guid]::NewGuid().ToString('N').Substring(0, 8))")
 
@@ -139,6 +213,7 @@ function Save-XmlDocumentAtomic {
                 Start-Sleep -Milliseconds $delayMs
             }
         }
+        # Fallback if File.Replace fails (e.g., unusual filesystem filter): move over target or roll back to .bak.
         if (-not $replaced) {
             try {
                 Move-Item -LiteralPath $tmpPath -Destination $TargetPath -Force -ErrorAction Stop
@@ -151,6 +226,7 @@ function Save-XmlDocumentAtomic {
             }
         }
     } finally {
+        # Always clean up the sibling temp file if anything aborted before atomic replacement.
         if (Test-Path -LiteralPath $tmpPath -ErrorAction SilentlyContinue) {
             Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
         }
@@ -219,6 +295,7 @@ function Generate-MachineKey {
             $validationObject.Dispose()
         }
 
+        # Format the final ASP.NET <machineKey /> XML element using InvariantCulture (no locale issues).
         $template = '<machineKey decryption="{0}" decryptionKey="{1}" ' +
                     'validation="{2}" validationKey="{3}" />'
         [string]::Format(
@@ -249,12 +326,14 @@ function Invoke-RotateWebConfigMachineKey {
         return [PSCustomObject]@{ Success = $false; Message = "Target config file not found: $ConfigPath"; BackupPath = '' }
     }
 
+    # Parse web.config as XML; abort cleanly if the existing file is unreadable or malformed.
     try {
         [xml]$doc = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 -ErrorAction Stop
     } catch {
         return [PSCustomObject]@{ Success = $false; Message = "Failed to parse XML at '$ConfigPath': $($_.Exception.Message)"; BackupPath = '' }
     }
 
+    # Verify the root <configuration> node exists so we never corrupt a non-ASP.NET XML file.
     $configNode = $doc.SelectSingleNode('/configuration')
     if ($null -eq $configNode) {
         return [PSCustomObject]@{ Success = $false; Message = "XML missing root <configuration> node: $ConfigPath"; BackupPath = '' }
@@ -268,6 +347,7 @@ function Invoke-RotateWebConfigMachineKey {
     }
 
     # Check if <machineKey configSource="..."/> redirects to an external XML file (supports both relative & rooted paths)
+    # Why: ASP.NET forbids adding attributes to a node that specifies configSource; we must edit the external file instead.
     $mkNode = $sysWeb.SelectSingleNode('machineKey')
     $targetFile = $ConfigPath
     $targetDoc = $doc
@@ -283,12 +363,14 @@ function Invoke-RotateWebConfigMachineKey {
         if (-not (Test-Path -LiteralPath $resolvedSrc -PathType Leaf -ErrorAction SilentlyContinue)) {
             return [PSCustomObject]@{ Success = $false; Message = "External <machineKey configSource='$relSrc'/> not found at $resolvedSrc"; BackupPath = '' }
         }
+        # Load and validate the external configSource XML document (must have root <machineKey>).
         try {
             [xml]$extDoc = Get-Content -LiteralPath $resolvedSrc -Raw -Encoding UTF8 -ErrorAction Stop
             $extMk = $extDoc.SelectSingleNode('/machineKey')
             if ($null -eq $extMk) {
                 return [PSCustomObject]@{ Success = $false; Message = "External configSource file missing root <machineKey> node: $resolvedSrc"; BackupPath = '' }
             }
+            # Switch atomic write target to the external configSource file rather than web.config.
             $targetFile = $resolvedSrc
             $targetDoc = $extDoc
             $targetMkNode = $extMk
@@ -296,6 +378,7 @@ function Invoke-RotateWebConfigMachineKey {
             return [PSCustomObject]@{ Success = $false; Message = "Failed to parse external configSource XML '$resolvedSrc': $($_.Exception.Message)"; BackupPath = '' }
         }
     } elseif ($null -eq $mkNode) {
+        # Create a new <machineKey /> node under <system.web> when none is configured yet.
         $targetMkNode = $doc.CreateElement('machineKey')
         [void]$sysWeb.AppendChild($targetMkNode)
     }
@@ -306,15 +389,18 @@ function Invoke-RotateWebConfigMachineKey {
     $targetMkNode.SetAttribute('validation', $ValidationAlg.ToUpperInvariant())
     $targetMkNode.SetAttribute('validationKey', $ValidationKey)
 
+    # Build the UTC-timestamped .bak path (in -BackupDir if specified, else next to the target file).
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
     $destBackupDir = if ([string]::IsNullOrWhiteSpace($BackupDirectory)) { Split-Path -Parent $targetFile } else { $BackupDirectory }
     $backupPath = Join-Path $destBackupDir ("$(Split-Path -Leaf $targetFile).bak.$stamp")
 
+    # Guard the actual disk write with PowerShell's native ShouldProcess (-WhatIf / -Confirm / -Force).
     if ($PSCmdlet.ShouldProcess($targetFile, "Backup to '$backupPath' and atomically rotate <machineKey> ($DecryptionAlg / $ValidationAlg)")) {
         try {
             if (-not (Test-Path -LiteralPath $destBackupDir -ErrorAction SilentlyContinue)) {
                 New-Item -ItemType Directory -Path $destBackupDir -Force -ErrorAction Stop | Out-Null
             }
+            # Perform atomic temp-write + XML validation + .bak backup + replacement.
             Save-XmlDocumentAtomic -Document $targetDoc -TargetPath $targetFile -BackupPath $backupPath
             return [PSCustomObject]@{ Success = $true; Message = "Rotated <machineKey> atomically in '$targetFile'."; BackupPath = $backupPath; TargetFile = $targetFile }
         } catch {
@@ -322,13 +408,14 @@ function Invoke-RotateWebConfigMachineKey {
         }
     }
 
+    # When -WhatIf is active (or user declines confirmation), report the planned action without modifying disk.
     return [PSCustomObject]@{ Success = $true; Message = "WhatIf: would backup '$targetFile' to '$backupPath' and atomically rotate <machineKey>."; BackupPath = $backupPath; TargetFile = $targetFile }
 }
 
 # ---------------------------------------------------------------------------
 # Main Execution Flow
 # ---------------------------------------------------------------------------
-# Enforce explicit opt-in before permitting legacy weak decryption/validation algorithms
+# Step 1: Enforce explicit opt-in before permitting legacy weak decryption/validation algorithms
 $weakDec = ($DecryptionAlgorithm -in @('DES', '3DES'))
 $weakVal = ($ValidationAlgorithm -in @('MD5', 'SHA1'))
 if ($weakDec -or $weakVal) {
@@ -339,6 +426,7 @@ if ($weakDec -or $weakVal) {
     Write-Output "[WARNING] Weak algorithm explicitly enabled via -AllowWeakAlgorithms (decryption=$DecryptionAlgorithm, validation=$ValidationAlgorithm). Prefer AES + HMACSHA256."
 }
 
+# Step 2: Generate a fresh CSPRNG <machineKey /> element using the requested algorithms.
 $generatedXml = ''
 try {
     $generatedXml = Generate-MachineKey -decryptionAlgorithm $DecryptionAlgorithm -validationAlgorithm $ValidationAlgorithm
@@ -353,9 +441,11 @@ $valKey = ''
 if ($generatedXml -match 'decryptionKey="([^"]+)"') { $decKey = $Matches[1] }
 if ($generatedXml -match 'validationKey="([^"]+)"') { $valKey = $Matches[1] }
 
+# Compute non-reversible 12-char SHA-256 fingerprints so console logs stay secret-free by default.
 $decFp = Get-RedactedKeyFingerprint -SecretValue $decKey
 $valFp = Get-RedactedKeyFingerprint -SecretValue $valKey
 
+# Step 3: Either rotate -WebConfigPath in place (mutating) or emit standalone output (no disk writes).
 if (-not [string]::IsNullOrWhiteSpace($WebConfigPath)) {
     # Derive boolean Confirm switch from current ConfirmPreference (handles -Force cleanly).
     $useConfirm = ($ConfirmPreference -ne [System.Management.Automation.ConfirmImpact]::None)
@@ -368,12 +458,14 @@ if (-not [string]::IsNullOrWhiteSpace($WebConfigPath)) {
         exit 1
     }
 
+    # Print rotation summary with backup path, redacted fingerprints, and web-farm follow-up checklist.
     Write-Output "=== NemesIIS <machineKey> Rotation ==="
     Write-Output "Result       : $($rotRes.Message)"
     Write-Output "Backup       : $($rotRes.BackupPath)"
     Write-Output "Algorithms   : decryption=$DecryptionAlgorithm validation=$ValidationAlgorithm"
     Write-Output "Fingerprints : decryptionKey=$decFp validationKey=$valFp"
     Write-Output "NextSteps    : Deploy the SAME keys to any peer web-farm nodes, recycle AppPools/IIS, test sign-in/postback, and expect a transient Event 1316/4009 burst from invalidated ViewState/cookies."
+    # Require explicit double opt-in (-EmitXml + -AllowSecretOutput) before printing raw keys during rotation.
     if ($EmitXml -and -not $RedactOutput) {
         if ($AllowSecretOutput) {
             Write-Output "[WARNING] Raw XML emitted via -EmitXml -AllowSecretOutput (purge console transcript if collected via RTR):"
@@ -383,6 +475,7 @@ if (-not [string]::IsNullOrWhiteSpace($WebConfigPath)) {
         }
     }
 } else {
+    # Standalone generation mode (no target config modified): redact unless -EmitXml is requested.
     if ($RedactOutput -or -not $EmitXml) {
         Write-Output "=== NemesIIS <machineKey> Generated (Redacted) ==="
         Write-Output "Algorithms   : decryption=$DecryptionAlgorithm validation=$ValidationAlgorithm"

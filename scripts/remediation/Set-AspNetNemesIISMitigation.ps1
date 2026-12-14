@@ -1,45 +1,121 @@
 <#
 .SYNOPSIS
-    Applies temporary Link #29 emergency mitigations for CVE-2026-142748 (NemesIIS)
-    under -WhatIf / -Confirm protection.
+    Applies Microsoft Link #29 temporary emergency mitigations for CVE-2026-142748 (NemesIIS)
+    to HKLM Registry AppContext keys and/or ASP.NET web.config files under -WhatIf / -Confirm protection.
 
 .DESCRIPTION
-    Mutating mitigation helper (strictly separated from read-only Triage and Acquire).
-    Implements Microsoft Link #29 temporary emergency mitigations for CVE-2026-142748:
-      1. Explicit 64-bit and 32-bit RegistryView AppContext switch:
-         SOFTWARE\Microsoft\.NETFramework\AppContext -> Switch.System.IO.UseLegacyPathHandling = "false" (REG_SZ).
-      2. Optional web.config XML hardening (atomic temp-write + validate + .bak + replace):
-         - <compilation urlLinePragmas="false" /> (critical for .NET 2.0-3.5 pools).
-         - <appSettings><add key="AppContext.SetSwitch:Switch.System.IO.UseLegacyPathHandling" value="false" /></appSettings>
-           (uses corrected key without Microsoft's [IO] blog typo, and repairs [IO] typos in BOTH
-            <appSettings> and <runtime><AppContextSwitchOverrides>).
-         - <httpRuntime targetFramework="..." /> (for .NET 4.6.2+ apps ONLY; enforces CLR v4.0
-           and installed framework checks, refusing CLR v2.0 pools unless -ForceTargetFramework).
-         - configSource safety: never appends attributes/children to a section using configSource="...";
-           resolves external relative/absolute configSource files safely or fails cleanly with Error.
+    OPT-IN MUTATING REMEDIATION / EMERGENCY MITIGATION SCRIPT (strictly separated from read-only
+    Triage and Acquire scripts). Does nothing unless at least one mitigation switch is explicitly
+    specified (-ApplyRegistrySwitch and/or -WebConfigPath with one or more XML mitigation flags).
 
-    NON-INTERACTIVE / LIVE RESPONSE (Falcon RTR / Defender Live Response):
-      This script sets ConfirmImpact='High'. Preview safely with -WhatIf first, then pass
-      -Force (preferred when invoking via powershell.exe -File, avoiding PS 5.1 -Confirm:$false
-      string-conversion issues) or -Confirm:$false during unattended Live Response execution.
+    WHY ORDER OF OPERATIONS MATTERS (MEMORY DUMP, PATCHING, FULL OS REBOOT):
+      1. If a server shows signs of active compromise, capture a w3wp.exe memory dump FIRST before
+         running this script. Editing web.config triggers an IIS AppDomain restart that wipes
+         in-memory NemesIIS / YK_AIO / memshell artifacts.
+      2. These mitigations are TEMPORARY emergency workarounds for CVE-2026-142748 ONLY. They do
+         NOT mitigate CVE-2026-105519 (HTTP.sys desync) or CVE-2026-145705 (IIS2Bleed), and they
+         do NOT replace installing the Dec 8 .NET + Dec 10 OOB OS updates, performing a full OS
+         reboot, and rotating <machineKey> with New-AspNetMachineKey.ps1 afterward.
+      3. Always test application compatibility after enabling UseLegacyPathHandling=false or
+         urlLinePragmas=false (legacy apps relying on non-standard path syntax can be affected).
 
-    IMPORTANT LIMITATIONS:
-      - These are TEMPORARY emergency mitigations ONLY for CVE-2026-142748; they do NOT
-        protect against CVE-2026-105519 (IIS http.sys desync) or CVE-2026-145705 (IIS2Bleed).
-      - Install Dec 8 .NET + Dec 10 OOB OS updates and perform a full OS reboot.
-      - Test all applications after enabling UseLegacyPathHandling=false or urlLinePragmas=false.
+    Step-by-step walkthrough of what this script reads and writes:
+      1. Normalizes comma-separated -WebConfigPath inputs (RTR-friendly) and exits cleanly (0)
+         if no mitigation action was requested.
+      2. When -ApplyRegistrySwitch is specified: writes REG_SZ
+         Switch.System.IO.UseLegacyPathHandling = "false" under
+         HKLM\SOFTWARE\Microsoft\.NETFramework\AppContext in BOTH explicit Registry64 and
+         Registry32 views (so 32-bit PowerShell hosts never miss 64-bit HKLM).
+      3. When -WebConfigPath + XML switches are specified:
+           - Parses web.config as XML and validates root <configuration>.
+           - Safely detects any section using configSource="..." and redirects edits to the
+             referenced external XML file (relative or rooted) instead of corrupting web.config.
+           - If -DisableUrlLinePragmas: sets <compilation urlLinePragmas="false" /> (essential
+             for .NET 2.0-3.5 / CLR v2.0 AppPools where UseLegacyPathHandling does not apply).
+           - If -AddAppSettingsSwitch: adds AppContext.SetSwitch:Switch.System.IO.UseLegacyPathHandling
+             = "false" in <appSettings>, and automatically repairs Microsoft's published blog typo
+             ("Switch.System.[IO].UseLegacyPathHandling") in BOTH <appSettings> and
+             <runtime><AppContextSwitchOverrides>.
+           - If -SetTargetFramework48: verifies CLR v4.0 context (refuses CLR v2.0 pools unless
+             -ForceTargetFramework), verifies installed .NET 4.x NDP Release DWORD in HKLM, blocks
+             4.8.1 on Windows Server 2016/2019 (OS build < 20348), and sets <httpRuntime targetFramework>.
+      4. Saves every modified XML file via atomic write-validate-replace: writes sibling .tmp,
+         re-parses .tmp on disk to confirm valid XML, copies live file to a UTC-timestamped .bak
+         backup (<file>.bak.<UTC>), and replaces live file via [System.IO.File]::Replace with
+         transient-lock retries and automatic rollback from .bak if replacement fails.
+
+    -WhatIf Preview vs -Force Unattended Live Response / PS 5.1 -File Mode:
+      - This script sets ConfirmImpact='High'. Always run with -WhatIf first to preview every
+        registry key, web.config/configSource target, and .bak backup path without touching disk.
+      - For unattended Defender Live Response, CrowdStrike Falcon RTR, or `powershell.exe -File`,
+        pass -Force (sets $ConfirmPreference='None', avoiding PS 5.1 -Confirm:$false quirks).
+
+    Security & EDR/AV Safety:
+      - Opt-in mutating only: makes zero changes when invoked without explicit action switches or
+        when -WhatIf is passed.
+      - Atomic XML replacement + UTC-timestamped .bak backups prevent truncated/corrupt configs.
+      - Never prints secrets, never makes outbound network calls, and imports zero external modules.
+      - Explicit CLR v2.0 and installed-.NET-version guardrails prevent accidentally breaking legacy
+        IIS applications with unsupported <httpRuntime targetFramework> attributes.
+
+.PARAMETER ApplyRegistrySwitch
+    Writes REG_SZ Switch.System.IO.UseLegacyPathHandling='false' to both 64-bit and 32-bit
+    HKLM\SOFTWARE\Microsoft\.NETFramework\AppContext registry views.
+
+.PARAMETER WebConfigPath
+    One or more target web.config paths (supports PowerShell arrays or comma-separated strings
+    for Live Response / Falcon RTR). Must be paired with at least one XML mitigation switch.
+
+.PARAMETER DisableUrlLinePragmas
+    Sets <compilation urlLinePragmas="false" /> in each target web.config (or its external
+    compilation configSource file). Required mitigation for CLR v2.0 (.NET 2.0-3.5) AppPools.
+
+.PARAMETER AddAppSettingsSwitch
+    Adds <add key="AppContext.SetSwitch:Switch.System.IO.UseLegacyPathHandling" value="false" />
+    to <appSettings> (or external configSource) and repairs broken "[IO]" typos in both
+    <appSettings> and <runtime><AppContextSwitchOverrides>.
+
+.PARAMETER SetTargetFramework48
+    Sets <httpRuntime targetFramework="..." /> (defaults to existing >= 4.6.2 or '4.8', or the
+    version given in -TargetFrameworkVersion). Requires verified CLR v4.0 (-ClrVersion v4.0 or
+    a verified v4.0 -ApplicationPool) and installed .NET 4.x Release unless -ForceTargetFramework.
+
+.PARAMETER TargetFrameworkVersion
+    Optional explicit .NET 4.x version ('4.6.2', '4.7', '4.7.1', '4.7.2', '4.8', or '4.8.1') to
+    write when -SetTargetFramework48 is specified.
+
+.PARAMETER ClrVersion
+    Explicit CLR runtime version ('v2.0' or 'v4.0') of the target application pool. Used by the
+    safety check before allowing -SetTargetFramework48.
+
+.PARAMETER ApplicationPool
+    Optional IIS Application Pool name queried via appcmd.exe to auto-verify managedRuntimeVersion
+    (v4.0 vs v2.0) before allowing -SetTargetFramework48.
+
+.PARAMETER ForceTargetFramework
+    Overrides CLR v4.0, installed .NET NDP Release DWORD, and Server 2016/2019 4.8.1 guardrails
+    for -SetTargetFramework48. Use only when you have independently verified compatibility.
+
+.PARAMETER BackupDir
+    Optional folder where timestamped .bak backups of modified XML files are stored. Defaults to
+    the same folder as each modified XML file.
+
+.PARAMETER Force
+    Suppresses High-impact confirmation prompts ($ConfirmPreference='None') for unattended
+    Defender Live Response, CrowdStrike Falcon RTR, and powershell.exe -File execution.
 
 .EXAMPLE
-    .\Set-AspNetNemesIISMitigation.ps1 -ApplyRegistrySwitch -WhatIf
-    Previews setting UseLegacyPathHandling=false in both Registry64 and Registry32 views.
+    # Microsoft Defender for Endpoint Live Response (preview with -WhatIf, then apply with -Force):
+    run Set-AspNetNemesIISMitigation.ps1 -parameters "-ApplyRegistrySwitch -WhatIf"
+    run Set-AspNetNemesIISMitigation.ps1 -parameters "-ApplyRegistrySwitch -Force"
 
 .EXAMPLE
-    .\Set-AspNetNemesIISMitigation.ps1 -ApplyRegistrySwitch -Force
-    Unattended Live Response / Falcon RTR / powershell.exe -File registry switch deployment.
+    # CrowdStrike Falcon RTR (mitigate web.config atomically with .bak backup):
+    runscript -CloudFile="Set-AspNetNemesIISMitigation.ps1" -CommandLine="-WebConfigPath C:\inetpub\wwwroot\web.config -DisableUrlLinePragmas -AddAppSettingsSwitch -Force"
 
 .EXAMPLE
-    .\Set-AspNetNemesIISMitigation.ps1 -WebConfigPath 'C:\inetpub\wwwroot\web.config' -DisableUrlLinePragmas -AddAppSettingsSwitch -Force
-    Unattended Live Response mitigation (backs up config, disables urlLinePragmas, repairs [IO] typos, adds switch atomically).
+    # Local elevated PowerShell (preview registry + web.config hardening safely):
+    .\Set-AspNetNemesIISMitigation.ps1 -ApplyRegistrySwitch -WebConfigPath 'C:\inetpub\wwwroot\web.config' -DisableUrlLinePragmas -AddAppSettingsSwitch -WhatIf
 #>
 
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
@@ -69,9 +145,12 @@ param(
     [switch]$Force
 )
 
+# Enforce strict mode and clean non-interactive console behavior.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
+# Why: Setting ConfirmPreference='None' under -Force prevents confirmation hangs in Live Response / RTR
+# and avoids Windows PowerShell 5.1 parameter-binding issues with -Confirm:$false over powershell.exe -File.
 if ($Force) {
     $ConfirmPreference = 'None'
 }
@@ -86,6 +165,7 @@ function Resolve-ConfigSourcePath {
         [string]$ParentConfigPath,
         [string]$ConfigSourceAttr
     )
+    # Return rooted paths (e.g., D:\shared\appSettings.config) verbatim; resolve relative paths against web.config's folder.
     if ([System.IO.Path]::IsPathRooted($ConfigSourceAttr)) {
         return $ConfigSourceAttr
     }
@@ -105,6 +185,7 @@ function Save-XmlDocumentAtomic {
         [string]$BackupPath
     )
 
+    # Create the sibling temporary file in TargetPath's directory so File.Replace stays on the same volume.
     $targetDir = Split-Path -Parent $TargetPath
     $tmpPath = Join-Path $targetDir ("$(Split-Path -Leaf $TargetPath).tmp.$([Guid]::NewGuid().ToString('N').Substring(0, 8))")
 
@@ -142,6 +223,7 @@ function Save-XmlDocumentAtomic {
                 Start-Sleep -Milliseconds $delayMs
             }
         }
+        # Fallback if File.Replace is blocked by a filter driver: Move-Item with immediate .bak rollback on failure.
         if (-not $replaced) {
             try {
                 Move-Item -LiteralPath $tmpPath -Destination $TargetPath -Force -ErrorAction Stop
@@ -153,6 +235,7 @@ function Save-XmlDocumentAtomic {
             }
         }
     } finally {
+        # Always remove any leftover sibling .tmp file if an exception occurred before replacement.
         if (Test-Path -LiteralPath $tmpPath -ErrorAction SilentlyContinue) {
             Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
         }
@@ -184,6 +267,7 @@ function Test-DotNetFrameworkTargetCompatible {
         $appCmd = Join-Path $env:SystemRoot 'System32\inetsrv\appcmd.exe'
         if (Test-Path -LiteralPath $appCmd -ErrorAction SilentlyContinue) {
             try {
+                # Query managedRuntimeVersion directly from IIS without requiring WebAdministration module.
                 $out = & $appCmd list apppool "$PoolName" /text:managedRuntimeVersion 2>$null
                 $detectedPoolClr = ([string]($out | Select-Object -First 1)).Trim()
                 if ($detectedPoolClr -ieq 'v2.0') {
@@ -219,13 +303,16 @@ function Test-DotNetFrameworkTargetCompatible {
         '4.8.1' = 533320
     }
     if (-not $Force) {
+        # Guard against setting targetFramework='4.8.1' on OS builds that do not support .NET 4.8.1 (Server 2016/2019).
         if ($effVer -eq '4.8.1' -and [System.Environment]::OSVersion.Version.Build -lt 20348) {
             return [PSCustomObject]@{ Ok = $false; EffectiveVersion = $effVer; Reason = '.NET Framework 4.8.1 is not supported on Windows Server 2016/2019 (OS build < 20348); choose 4.8 or pass -ForceTargetFramework.' }
         }
+        # Query the 64-bit HKLM NDP\v4\Full Release DWORD to prove the target .NET Framework is actually installed.
         try {
             $base64 = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
             try {
                 $ndpKey = $base64.OpenSubKey('SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full', $false)
+                # Compare the installed Release DWORD against Microsoft's minimum threshold for $effVer.
                 $relVal = if ($null -ne $ndpKey) { $ndpKey.GetValue('Release', $null) } else { $null }
                 if ($null -ne $ndpKey) { $ndpKey.Dispose() }
                 if ($null -eq $relVal -or ([int]$relVal -lt $minReleaseByVer[$effVer])) {
@@ -261,6 +348,7 @@ function Set-RegistryLegacyPathSwitch {
         @{ View = [Microsoft.Win32.RegistryView]::Registry32; Label = 'HKLM[Registry32]\SOFTWARE\Microsoft\.NETFramework\AppContext' }
     )
 
+    # Guard each RegistryView write with ShouldProcess so -WhatIf previews both 64-bit and 32-bit targets.
     foreach ($v in $views) {
         if ($PSCmdlet.ShouldProcess($v.Label, "Set REG_SZ '$valName' = 'false'")) {
             $baseKey = $null
@@ -276,8 +364,10 @@ function Set-RegistryLegacyPathSwitch {
                 $appCtxKey.SetValue($valName, 'false', [Microsoft.Win32.RegistryValueKind]::String)
                 $results.Add([PSCustomObject]@{ Target = $v.Label; Status = 'Applied'; Detail = "$valName='false' (REG_SZ)" })
             } catch {
+                # Capture permission/ACL failures per view without stopping the sibling view.
                 $results.Add([PSCustomObject]@{ Target = $v.Label; Status = 'Error'; Detail = $_.Exception.Message })
             } finally {
+                # Deterministically dispose registry handles.
                 if ($null -ne $appCtxKey) { try { $appCtxKey.Dispose() } catch {} }
                 if ($null -ne $baseKey) { try { $baseKey.Dispose() } catch {} }
             }
@@ -313,6 +403,7 @@ function Set-WebConfigMitigationXml {
         return @([PSCustomObject]@{ Target = $ConfigPath; Status = 'Error'; Detail = 'web.config file not found'; BackupPath = '' })
     }
 
+    # Parse existing web.config XML and confirm it has the expected <configuration> root element.
     try {
         [xml]$doc = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 -ErrorAction Stop
     } catch {
@@ -355,6 +446,7 @@ function Set-WebConfigMitigationXml {
         if (-not (Test-Path -LiteralPath $extPath -PathType Leaf -ErrorAction SilentlyContinue)) {
             throw "Cannot apply mitigation because <$SectionName> uses configSource='$RelAttr' and external file '$extPath' was not found; edit external file directly."
         }
+        # Parse the external XML file and confirm its root matches the expected section tag.
         [xml]$extDoc = Get-Content -LiteralPath $extPath -Raw -Encoding UTF8 -ErrorAction Stop
         $extRoot = $extDoc.SelectSingleNode("/$SectionName")
         if ($null -eq $extRoot) {
@@ -364,6 +456,7 @@ function Set-WebConfigMitigationXml {
     }
 
     try {
+        # Apply <system.web> mitigations: <compilation urlLinePragmas="false" /> and/or <httpRuntime targetFramework="..." />.
         if ($SetUrlLinePragmasFalse -or $SetTargetFramework) {
             $sysWeb = $configNode.SelectSingleNode('system.web')
             if ($null -eq $sysWeb) {
@@ -371,6 +464,7 @@ function Set-WebConfigMitigationXml {
                 [void]$configNode.AppendChild($sysWeb)
             }
 
+            # Apply urlLinePragmas="false" (honoring external configSource if present).
             if ($SetUrlLinePragmasFalse) {
                 $comp = $sysWeb.SelectSingleNode('compilation')
                 if ($null -ne $comp -and $comp.HasAttribute('configSource')) {
@@ -380,6 +474,7 @@ function Set-WebConfigMitigationXml {
                     $plan = & $ensurePlan $ext.Path $ext.Doc
                     $plan.Changes.Add('compilation.urlLinePragmas=false (via configSource)')
                 } else {
+                    # Update or create inline <compilation urlLinePragmas="false" /> directly in web.config.
                     if ($null -eq $comp) {
                         $comp = $doc.CreateElement('compilation')
                         [void]$sysWeb.AppendChild($comp)
@@ -390,14 +485,17 @@ function Set-WebConfigMitigationXml {
                 }
             }
 
+            # Apply verified <httpRuntime targetFramework="..." /> (honoring external configSource if present).
             if ($SetTargetFramework) {
                 $httpRt = $sysWeb.SelectSingleNode('httpRuntime')
                 if ($null -ne $httpRt -and $httpRt.HasAttribute('configSource')) {
+                    # Redirect edit to external httpRuntime configSource file rather than corrupting web.config.
                     $ext = & $loadExternalSection 'httpRuntime' $httpRt.GetAttribute('configSource')
                     $ext.Root.SetAttribute('targetFramework', $effectiveFw)
                     $plan = & $ensurePlan $ext.Path $ext.Doc
                     $plan.Changes.Add("httpRuntime.targetFramework=$effectiveFw (via configSource)")
                 } else {
+                    # Update or create inline <httpRuntime targetFramework="..." /> directly in web.config.
                     if ($null -eq $httpRt) {
                         $httpRt = $doc.CreateElement('httpRuntime')
                         [void]$sysWeb.AppendChild($httpRt)
@@ -409,6 +507,7 @@ function Set-WebConfigMitigationXml {
             }
         }
 
+        # Apply AppContext UseLegacyPathHandling=false in <appSettings> and repair Microsoft's [IO] blog typo.
         if ($SetAppSettingsSwitch) {
             $correctKey = 'AppContext.SetSwitch:Switch.System.IO.UseLegacyPathHandling'
             $typoKey = 'AppContext.SetSwitch:Switch.System.[IO].UseLegacyPathHandling'
@@ -429,6 +528,7 @@ function Set-WebConfigMitigationXml {
                 [void]$configNode.AppendChild($targetAppRoot)
             }
 
+            # Remove any broken "[IO]" typo key from <appSettings>, then upsert the corrected key=false.
             $planApp = & $ensurePlan $targetAppPath $targetAppDoc
             $typoNodes = $targetAppRoot.SelectNodes("add[@key='$typoKey']")
             if ($null -ne $typoNodes) {
@@ -437,6 +537,7 @@ function Set-WebConfigMitigationXml {
                     $planApp.Changes.Add('RemovedBroken[IO]TypoKey')
                 }
             }
+            # Upsert the corrected AppContext.SetSwitch key with value="false".
             $existing = $targetAppRoot.SelectSingleNode("add[@key='$correctKey']")
             if ($null -eq $existing) {
                 $existing = $targetAppDoc.CreateElement('add')
@@ -450,6 +551,7 @@ function Set-WebConfigMitigationXml {
             $runtimeNode = $configNode.SelectSingleNode('runtime')
             if ($null -ne $runtimeNode) {
                 if ($runtimeNode.HasAttribute('configSource')) {
+                    # Redirect repair to external runtime configSource XML file.
                     $extRt = & $loadExternalSection 'runtime' $runtimeNode.GetAttribute('configSource')
                     $ovrNode = $extRt.Root.SelectSingleNode('AppContextSwitchOverrides[@value]')
                     if ($null -ne $ovrNode -and $ovrNode.GetAttribute('value') -match '(?i)Switch\.System\.\[IO\]\.UseLegacyPathHandling') {
@@ -459,6 +561,7 @@ function Set-WebConfigMitigationXml {
                         $planRt.Changes.Add('RepairedRuntimeAppContextSwitch[IO]Typo')
                     }
                 } else {
+                    # Repair inline <runtime><AppContextSwitchOverrides value="..." /> directly in web.config.
                     $ovrNode = $runtimeNode.SelectSingleNode('AppContextSwitchOverrides[@value]')
                     if ($null -ne $ovrNode -and $ovrNode.GetAttribute('value') -match '(?i)Switch\.System\.\[IO\]\.UseLegacyPathHandling') {
                         $fixedVal = [regex]::Replace($ovrNode.GetAttribute('value'), '(?i)Switch\.System\.\[IO\]\.UseLegacyPathHandling', 'Switch.System.IO.UseLegacyPathHandling')
@@ -470,6 +573,7 @@ function Set-WebConfigMitigationXml {
             }
         }
     } catch {
+        # Abort cleanly if any external configSource file is missing or malformed (zero partial writes).
         return @([PSCustomObject]@{ Target = $ConfigPath; Status = 'Error'; Detail = $_.Exception.Message; BackupPath = '' })
     }
 
@@ -485,6 +589,7 @@ function Set-WebConfigMitigationXml {
         $backupPath = Join-Path $destBackupDir ("$(Split-Path -Leaf $plan.Path).bak.$stamp")
         $summary = ($plan.Changes -join ', ')
 
+        # Guard each file write with ShouldProcess (-WhatIf / -Confirm / -Force).
         if ($PSCmdlet.ShouldProcess($plan.Path, "Backup to '$backupPath' and atomically apply: $summary")) {
             try {
                 if (-not (Test-Path -LiteralPath $destBackupDir -ErrorAction SilentlyContinue)) {
@@ -496,6 +601,7 @@ function Set-WebConfigMitigationXml {
                 $outcomes.Add([PSCustomObject]@{ Target = $plan.Path; Status = 'Error'; Detail = $_.Exception.Message; BackupPath = $backupPath })
             }
         } else {
+            # Under -WhatIf or declined confirmation, report the exact planned mutations without modifying disk.
             $outcomes.Add([PSCustomObject]@{ Target = $plan.Path; Status = 'WhatIf'; Detail = "Would apply: $summary"; BackupPath = $backupPath })
         }
     }
@@ -506,7 +612,7 @@ function Set-WebConfigMitigationXml {
 # ---------------------------------------------------------------------------
 # Main Execution Flow
 # ---------------------------------------------------------------------------
-# Normalize comma-separated -WebConfigPath entries for RTR compatibility
+# Step 1: Normalize comma-separated -WebConfigPath entries for RTR compatibility and verify at least one action was chosen.
 $normalizedConfigs = New-Object 'System.Collections.Generic.List[string]'
 foreach ($item in $WebConfigPath) {
     if ([string]::IsNullOrWhiteSpace($item)) { continue }
@@ -518,12 +624,14 @@ foreach ($item in $WebConfigPath) {
     }
 }
 
+# Exit cleanly (code 0) with usage guidance if neither registry nor web.config switches were provided.
 $hasConfigAction = ($normalizedConfigs.Count -gt 0) -and ($DisableUrlLinePragmas -or $AddAppSettingsSwitch -or $SetTargetFramework48)
 if (-not $ApplyRegistrySwitch -and -not $hasConfigAction) {
     Write-Output '[INFO] No mitigation action requested. Specify -ApplyRegistrySwitch and/or -WebConfigPath with -DisableUrlLinePragmas, -AddAppSettingsSwitch, or -SetTargetFramework48 (add -WhatIf to preview, or -Force for unattended RTR).'
     exit 0
 }
 
+# Step 2: Execute requested RegistryView and/or web.config mitigations under unified -WhatIf / -Confirm / -Force control.
 # Derive boolean Confirm switch from current ConfirmPreference (handles -Force cleanly).
 $useConfirm = ($ConfirmPreference -ne [System.Management.Automation.ConfirmImpact]::None)
 $allOutcomes = New-Object 'System.Collections.Generic.List[object]'
@@ -543,6 +651,7 @@ if ($hasConfigAction) {
     }
 }
 
+# Step 3: Print structured per-target results, backup paths, and patch reminder; exit 1 if any target failed.
 Write-Output '=== NemesIIS Emergency Mitigation (Temporary CVE-2026-142748 Only) ==='
 $hasError = $false
 foreach ($o in $allOutcomes) {

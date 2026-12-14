@@ -1,17 +1,102 @@
 <#
 .SYNOPSIS
-    Collects active IIS W3C logs and HTTPERR logs (Dec 8+) safely via FileShare.ReadWrite and zips them.
+    Collects active IIS W3C logs and HTTP.sys HTTPERR logs (since -SinceDate) safely via
+    FileShare.ReadWrite and packages them into a SHA-256 verified .zip archive.
 
 .DESCRIPTION
-    Standalone Windows PowerShell 5.1+ evidence acquisition script for Defender Live Response and
-    CrowdStrike Falcon RTR. Parses applicationHost.config (no WebAdministration module required)
-    to discover every active IIS log directory plus HTTP.sys HTTPERR logs, copies locked active
-    logs safely without sharing violations, records disabled-logging blind spots, and packages
-    them with a SHA-256 manifest (.zip + .sha256 sidecar).
+    READ-ONLY SOURCE EVIDENCE ACQUISITION SCRIPT (Windows PowerShell 5.1+ and PowerShell 7+).
+    Designed for unattended execution inside Microsoft Defender for Endpoint Live Response,
+    CrowdStrike Falcon Real Time Response (RTR), or a local elevated PowerShell console during
+    NemesIIS (CVE-2026-142748), CVE-2026-105519 (HTTP.sys desync), and IIS2Bleed investigations.
+
+    This script NEVER modifies IIS configuration, NEVER recycles worker processes (w3wp.exe),
+    and NEVER alters source log files. It only reads applicationHost.config, the HTTP.sys
+    registry key, and .log files, writing output exclusively to a temporary staging folder,
+    a final .zip archive, and a companion .sha256 sidecar file.
+
+    Step-by-step walkthrough of what this script reads and writes:
+      1. Validates -SinceDate (UTC), creates a temporary staging folder under -OutputRoot,
+         validates that -ZipPath is outside staging, prevents overwriting an existing .zip unless
+         -Force is passed, and verifies sufficient free disk space on the staging/output drives.
+      2. Parses %SystemRoot%\System32\inetsrv\Config\applicationHost.config via pure XML (no
+         WebAdministration module needed) to discover global and per-site IIS W3C log folders
+         (plus the default %SystemDrive%\inetpub\logs\LogFiles and any -AdditionalLogDirs).
+         Also detects <httpLogging dontLog="true" /> and per-site disabled logging blind spots.
+      3. Copies IIS .log files modified on or after -SinceDate (newest first) into
+         iis_logs\<SafeFolder>\ using FileShare.ReadWrite so currently-open IIS logs copy cleanly
+         without sharing violations, preserving original UTC creation/write timestamps.
+      4. Reads HKLM:\SYSTEM\CurrentControlSet\Services\HTTP\Parameters (EnableErrorLogging,
+         ErrorLoggingDir, ErrorLogFileTruncateSize) and copies HTTPERR .log files modified on or
+         after -SinceDate into httperr\ via FileShare.ReadWrite.
+      5. Writes formula-safe UTF-8 audit manifests inside manifest\:
+           - manifest\CollectionStatus.csv (per-directory copy counts, disabled-logging alerts,
+                                            and HTTP.sys logging config details)
+           - manifest\CollectionErrors.csv (any genuine read/ACL failures)
+           - manifest\FileHashes.csv       (SHA-256 digest, original source path, and original UTC
+                                            timestamps for every staged file)
+      6. Compresses the staging folder into <ZipPath> (default: <OutputRoot>\NemesIIS_IISLogs_<HOST>_<UTC>.zip),
+         removes staging (unless -KeepStagingDir is passed), and writes a <ZipPath>.sha256 sidecar.
+
+    Security & EDR/AV Safety:
+      - Strictly read-only on source files and registry: never modifies configs, logs, or services.
+      - Zero outbound network calls, zero external module imports, and zero payload execution.
+      - Locked-file safe copying & hashing via FileShare.ReadWrite (no IIS disruption or lock errors),
+        with automatic deletion of any partial staged copy if a read fails mid-stream.
+      - Secret hygiene: only copies IIS W3C/HTTPERR .log files (never copies web.config or
+        applicationHost.config into the archive); CSV manifests neutralize spreadsheet formulas.
+      - Disk-space precheck, per-file size cap (100 MB), and total -MaxZipSizeMB budget protect
+        production IIS servers from disk exhaustion.
+      - Collision handling: sanitizes drive-root/duplicate log folder names inside the zip, blocks
+        -ZipPath inside staging, and appends _1, _2, ... unless -Force is passed.
+
+.PARAMETER SinceDate
+    ISO-8601 UTC start timestamp. Only .log files with LastWriteTimeUtc >= SinceDate are copied.
+    Default: '2026-12-08T00:00:00Z'.
+
+.PARAMETER OutputRoot
+    Directory where the temporary staging folder and default .zip archive are created.
+    Default: '$env:ProgramData\NemesIIS_IR'.
+
+.PARAMETER ZipPath
+    Optional explicit destination path for the .zip archive (must not be inside staging).
+    Default: '<OutputRoot>\NemesIIS_IISLogs_<COMPUTERNAME>_<UTCSTAMP>.zip'.
+
+.PARAMETER MaxZipSizeMB
+    Maximum staged payload budget in megabytes before capping further file copies (newest logs
+    are copied first so the most recent evidence is prioritized). Default: 150.
+
+.PARAMETER KeepStagingDir
+    When set, keeps the temporary staging directory on disk after creating the .zip archive.
+
+.PARAMETER Force
+    When set, overwrites an existing file at -ZipPath. Otherwise appends _1, _2, ... to avoid
+    clobbering earlier collections.
+
+.PARAMETER AdditionalLogDirs
+    Optional extra IIS log directories to include alongside auto-discovered directories.
+    Accepts string arrays or comma-separated strings (friendly for Falcon RTR / Live Response).
+
+.PARAMETER OverrideIisLogDirs
+    Optional override list (primarily for offline testing or scoped triage). When provided, ONLY
+    these directories are scanned for IIS W3C logs instead of auto-discovered directories.
+
+.PARAMETER OverrideHttpErrDir
+    Optional explicit directory to scan for HTTPERR logs instead of the registry/default path.
+
+.PARAMETER OverrideApplicationHostConfig
+    Optional path to an alternate applicationHost.config file for offline verification or custom
+    shared-configuration setups.
 
 .EXAMPLE
-    .\Export-IISAndHttpErrLogs.ps1 -SinceDate 2026-12-08T00:00:00Z
+    # Microsoft Defender for Endpoint Live Response:
+    run Export-IISAndHttpErrLogs.ps1 -parameters "-SinceDate 2026-12-08T00:00:00Z -MaxZipSizeMB 150"
+
 .EXAMPLE
+    # CrowdStrike Falcon RTR (uploaded to Cloud Scripts):
+    runscript -CloudFile="Export-IISAndHttpErrLogs.ps1" -CommandLine="-SinceDate 2026-12-08T00:00:00Z -AdditionalLogDirs D:\IISLogs\W3SVC1"
+
+.EXAMPLE
+    # Local elevated Windows PowerShell:
     .\Export-IISAndHttpErrLogs.ps1 -AdditionalLogDirs "D:\IISLogs\W3SVC1" -MaxZipSizeMB 150
 #>
 [CmdletBinding()]
@@ -22,22 +107,28 @@ param(
     [int]$MaxZipSizeMB = 150,
     [switch]$KeepStagingDir,
     [switch]$Force,
+    # Optional extra IIS log folders and read-only offline testability overrides.
     [string[]]$AdditionalLogDirs,
     [string[]]$OverrideIisLogDirs,
     [string]$OverrideHttpErrDir,
     [string]$OverrideApplicationHostConfig
 )
 
+# Why: Continue on non-fatal I/O errors so one locked or missing folder never stops collection;
+# disable progress bars for clean Live Response / Falcon RTR output.
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 
+# Script-wide telemetry, manifest collectors, provenance map, and byte-budget guards.
 $script:AcquireStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:CollectionStatus = New-Object 'System.Collections.Generic.List[object]'
 $script:CollectionErrors = New-Object 'System.Collections.Generic.List[object]'
 $script:StagedBytes = [int64]0
+# Enforce a 10 MB minimum budget floor even if a smaller -MaxZipSizeMB value is supplied.
 $script:MaxBytesBudget = [int64]([Math]::Max(10, $MaxZipSizeMB)) * 1MB
 $script:MaxSingleArtifactBytes = [int64](25 * 1MB)
 $script:SizeCapReached = $false
+# Maps each staged destination path back to its original source path and UTC timestamps for FileHashes.csv.
 $script:SourceMetadataByDest = @{}
 
 function Resolve-CommaSeparatedList {
@@ -47,8 +138,10 @@ function Resolve-CommaSeparatedList {
     #>
     param([string[]]$InputValues)
     $list = New-Object 'System.Collections.Generic.List[string]'
+    # Case-insensitive HashSet deduplicates repeated paths across Windows drives.
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($null -eq $InputValues) { return @() }
+    # Why: Live Response / RTR CLI wrappers often pass multi-path arguments as one comma-separated string.
     foreach ($item in $InputValues) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
         foreach ($part in ($item -split ',')) {
@@ -70,6 +163,7 @@ function ConvertTo-UtcDateTime {
     param([string]$DateString)
     if ([string]::IsNullOrWhiteSpace($DateString)) { return $null }
     $parsed = [datetime]::MinValue
+    # Why: AssumeUniversal + AdjustToUniversal keeps date-only cutoffs consistent across server time zones.
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
     if ([datetime]::TryParse($DateString.Trim(), [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) {
         return $parsed.ToUniversalTime()
@@ -89,6 +183,7 @@ function Add-StatusRecord {
         [int]$Count = 0,
         [string]$Detail = ''
     )
+    # Append structured progress/audit metadata for manifest\CollectionStatus.csv.
     $script:CollectionStatus.Add([PSCustomObject]@{
         Category = $Category
         Target   = $Target
@@ -108,6 +203,7 @@ function Add-ErrorRecord {
         [string]$Target,
         [string]$ErrorMessage
     )
+    # Record non-fatal errors in manifest\CollectionErrors.csv so RTR stdout remains uncluttered.
     $script:CollectionErrors.Add([PSCustomObject]@{
         TimestampUtc = (Get-Date).ToUniversalTime().ToString('o')
         Category     = $Category
@@ -124,18 +220,21 @@ function Read-TextFileShared {
     param([string]$Path, [int]$MaxBytes = 10485760)
     $fs = $null; $sr = $null
     try {
+        # Check file existence and enforce MaxBytes before loading text into memory.
         $fi = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
         if ($null -eq $fi) { return $null }
         if ($fi.Length -gt $MaxBytes) {
             Add-StatusRecord -Category 'ReadSkip' -Target $Path -Status 'SkippedSizeCap' -Count 1 -Detail ("Length=$($fi.Length) > MaxBytes=$MaxBytes")
             return $null
         }
+        # Why: FileShare.ReadWrite reads active IIS configs even while IIS/WAS holds them open.
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
         return $sr.ReadToEnd()
     } catch {
         return $null
     } finally {
+        # Deterministically release stream handles even on I/O errors.
         if ($null -ne $sr) { try { $sr.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -149,12 +248,14 @@ function Get-SafeFileSha256 {
     param([string]$Path)
     $fs = $null; $sha = $null
     try {
+        # Open read-only with FileShare.ReadWrite so active files hash cleanly without lock errors.
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $sha = [System.Security.Cryptography.SHA256]::Create()
         return ([System.BitConverter]::ToString($sha.ComputeHash($fs)) -replace '-', '').ToLowerInvariant()
     } catch {
         return $null
     } finally {
+        # Dispose crypto and file handles explicitly in PowerShell 5.1.
         if ($null -ne $sha) { try { $sha.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -172,6 +273,7 @@ function Copy-FileSharedSafe {
         [string]$Category,
         [int64]$MaxFileBytes = 104857600
     )
+    # Abort immediately if an earlier file already hit the total -MaxZipSizeMB cap.
     if ($script:SizeCapReached) { return $false }
     $srcFs = $null; $dstFs = $null
     try {
@@ -187,6 +289,7 @@ function Copy-FileSharedSafe {
             Add-StatusRecord -Category $Category -Target $SourcePath -Status 'SkippedMaxZipSizeMB' -Count 0 -Detail "Would exceed MaxZipSizeMB ($MaxZipSizeMB MB)"
             return $false
         }
+        # Create the staged destination subfolder hierarchy if it does not yet exist.
         $parent = Split-Path -Parent $DestPath
         if (-not (Test-Path -LiteralPath $parent -ErrorAction SilentlyContinue)) {
             New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop | Out-Null
@@ -205,6 +308,7 @@ function Copy-FileSharedSafe {
         $srcFs.CopyTo($dstFs)
         $dstFs.Dispose(); $dstFs = $null
         $copyCompleted = $true
+        # Preserve original UTC creation and write timestamps on the staged copy for timeline forensics.
         try {
             [System.IO.File]::SetCreationTimeUtc($DestPath, $fi.CreationTimeUtc)
             [System.IO.File]::SetLastWriteTimeUtc($DestPath, $fi.LastWriteTimeUtc)
@@ -212,6 +316,7 @@ function Copy-FileSharedSafe {
         $script:StagedBytes += $fi.Length
         return $true
     } catch {
+        # Record read/copy failures in CollectionErrors.csv without stopping remaining log files.
         Add-ErrorRecord -Category $Category -Target $SourcePath -ErrorMessage $_.Exception.Message
         return $false
     } finally {
@@ -241,6 +346,7 @@ function Get-SafeChildItems {
         [int]$MaxDepth = 10
     )
     $results = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
+    # Return empty list immediately if target folder is unset or absent.
     if ([string]::IsNullOrWhiteSpace($RootPath) -or -not (Test-Path -LiteralPath $RootPath -ErrorAction SilentlyContinue)) {
         return $results
     }
@@ -253,6 +359,7 @@ function Get-SafeChildItems {
             $di = New-Object System.IO.DirectoryInfo($curr.Path)
             # Skip directory reparse points/junctions below root to prevent cyclic traversal
             if (($di.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and $curr.Depth -gt 0) { continue }
+            # Enumerate files in the current folder and apply case-insensitive extension filtering if requested.
             foreach ($file in $di.GetFiles()) {
                 if ($null -eq $IncludeExtensions -or $IncludeExtensions.Count -eq 0) {
                     $results.Add($file)
@@ -265,6 +372,7 @@ function Get-SafeChildItems {
                     }
                 }
             }
+            # Push child subdirectories onto the stack up to MaxDepth.
             if ($curr.Depth -lt $MaxDepth) {
                 foreach ($sub in $di.GetDirectories()) {
                     $stack.Push([PSCustomObject]@{ Path = $sub.FullName; Depth = ($curr.Depth + 1) })
@@ -274,6 +382,7 @@ function Get-SafeChildItems {
             # Log genuine AccessDenied in CollectionErrors.csv without emitting red console errors
             Add-ErrorRecord -Category $Category -Target $curr.Path -ErrorMessage 'AccessDenied enumerating directory'
         } catch {
+            # Record any other folder enumeration error without aborting sibling directories.
             Add-ErrorRecord -Category $Category -Target $curr.Path -ErrorMessage $_.Exception.Message
         }
     }
@@ -288,11 +397,13 @@ function Get-IisApplicationHostInfo {
         W3C log directories, and logging-disabled indicators.
     #>
     param([string]$ConfigOverride)
+    # Use caller-supplied override path when provided; otherwise inspect the standard IIS location.
     $cfgPath = if (-not [string]::IsNullOrWhiteSpace($ConfigOverride)) {
         $ConfigOverride
     } else {
         Join-Path $env:SystemRoot 'System32\inetsrv\Config\applicationHost.config'
     }
+    # Initialize structured return object so non-IIS hosts receive empty lists rather than errors.
     $info = [PSCustomObject]@{
         ConfigPath           = $cfgPath
         Exists               = $false
@@ -303,6 +414,7 @@ function Get-IisApplicationHostInfo {
     }
     if (-not (Test-Path -LiteralPath $cfgPath -ErrorAction SilentlyContinue)) { return $info }
     $info.Exists = $true
+    # Read applicationHost.config with FileShare.ReadWrite (15 MB cap) so active IIS servers never lock-fail.
     $raw = Read-TextFileShared -Path $cfgPath -MaxBytes 15728640
     if ($null -eq $raw) { return $info }
     try {
@@ -328,6 +440,7 @@ function Get-IisApplicationHostInfo {
             $siteId = $site.GetAttribute('id')
             $sl = $site.SelectSingleNode('logFile')
             if ($null -ne $sl) {
+                # Record sites where W3C logging was explicitly disabled so analysts spot telemetry gaps.
                 if ($sl.HasAttribute('enabled') -and $sl.GetAttribute('enabled') -ieq 'false') { $info.LoggingDisabledSites.Add($siteName) }
                 if ($sl.HasAttribute('directory')) {
                     $dir = [Environment]::ExpandEnvironmentVariables($sl.GetAttribute('directory'))
@@ -337,8 +450,10 @@ function Get-IisApplicationHostInfo {
                     }
                 }
             } elseif (-not [string]::IsNullOrWhiteSpace($defaultLogDir) -and -not [string]::IsNullOrWhiteSpace($siteId)) {
+                # Sites inheriting siteDefaults store logs under <defaultLogDir>\W3SVC<siteId>.
                 $info.LogDirs.Add((Join-Path $defaultLogDir "W3SVC$siteId"))
             }
+            # Collect each site's physical webroot paths (also shared with sibling scripts).
             foreach ($vd in $site.SelectNodes('.//virtualDirectory[@physicalPath]')) {
                 $pp = [Environment]::ExpandEnvironmentVariables($vd.GetAttribute('physicalPath'))
                 if (-not [string]::IsNullOrWhiteSpace($pp)) { $info.WebRoots.Add($pp) }
@@ -359,6 +474,7 @@ function Write-Utf8Csv {
         [string]$Path,
         [string[]]$Headers
     )
+    # Ensure destination parent folder exists before writing CSV output.
     $parent = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $parent -ErrorAction SilentlyContinue)) {
         New-Item -ItemType Directory -Path $parent -Force -ErrorAction SilentlyContinue | Out-Null
@@ -371,6 +487,7 @@ function Write-Utf8Csv {
             foreach ($p in $r.PSObject.Properties) {
                 $val = $p.Value
                 if ($val -is [string] -and $val.Length -gt 0) {
+                    # Prefix dangerous leading formula characters with a single quote while leaving negative numbers intact.
                     if ($val -match '^[=+\@\t\r]' -or ($val.StartsWith('-') -and $val -notmatch '^-[0-9]+(\.[0-9]+)?$')) {
                         $val = "'" + $val
                     }
@@ -379,20 +496,27 @@ function Write-Utf8Csv {
             }
             $safeRows.Add([PSCustomObject]$ht)
         }
+        # Write clean UTF-8 (no BOM) CSV lines across both Windows PowerShell 5.1 and PowerShell 7+.
         $csvLines = $safeRows.ToArray() | ConvertTo-Csv -NoTypeInformation
         [System.IO.File]::WriteAllLines($Path, $csvLines, (New-Object System.Text.UTF8Encoding($false)))
     } elseif ($null -ne $Headers -and $Headers.Count -gt 0) {
+        # Emit header-only CSV when there are zero rows so downstream tools see a valid schema.
         $headerLine = ($Headers | ForEach-Object { "`"$_`"" }) -join ','
         [System.IO.File]::WriteAllText($Path, ($headerLine + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding($false)))
     }
 }
 
+# ---------------------------------------------------------------------------
+# Step 1: Validate -SinceDate, Staging Layout, Zip Collisions & Free Disk Space
+# ---------------------------------------------------------------------------
+# Parse -SinceDate strictly as UTC before creating any staging folders.
 $sinceUtc = ConvertTo-UtcDateTime -DateString $SinceDate
 if ($null -eq $sinceUtc) {
     Write-Output "[ERROR] Invalid -SinceDate '$SinceDate'. Use ISO-8601 UTC (e.g., 2026-12-08T00:00:00Z)."
     exit 1
 }
 
+# Create OutputRoot (expanding env vars like %ProgramData%) and construct a unique UTC staging folder.
 $utcStamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd_HHmmssZ')
 $expandedOutputRoot = [Environment]::ExpandEnvironmentVariables($OutputRoot)
 if (-not (Test-Path -LiteralPath $expandedOutputRoot -ErrorAction SilentlyContinue)) {
@@ -404,6 +528,7 @@ if (-not (Test-Path -LiteralPath $expandedOutputRoot -ErrorAction SilentlyContin
     }
 }
 
+# Canonicalize staging and destination .zip paths for safe prefix comparison.
 $stagingName = "NemesIIS_IISLogs_$($env:COMPUTERNAME)_$utcStamp"
 $stagingDir = [System.IO.Path]::GetFullPath((Join-Path $expandedOutputRoot $stagingName))
 
@@ -411,13 +536,14 @@ $defaultZipPath = Join-Path $expandedOutputRoot "$stagingName.zip"
 $targetZipRaw = if ([string]::IsNullOrWhiteSpace($ZipPath)) { $defaultZipPath } else { [Environment]::ExpandEnvironmentVariables($ZipPath) }
 $resolvedZipPath = [System.IO.Path]::GetFullPath($targetZipRaw)
 
-# Ensure ZipPath is NOT inside staging directory
+# Ensure ZipPath is NOT inside staging directory (prevents infinite self-inclusion during zipping).
 $stagingPrefix = $stagingDir.TrimEnd('\') + '\'
 if ($resolvedZipPath.StartsWith($stagingPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
     Write-Output "[ERROR] ZipPath '$resolvedZipPath' must NOT be inside staging directory '$stagingDir'."
     exit 1
 }
 
+# Ensure the parent folder of -ZipPath exists before starting file copies.
 $zipParentDir = Split-Path -Parent $resolvedZipPath
 if (-not [string]::IsNullOrWhiteSpace($zipParentDir) -and -not (Test-Path -LiteralPath $zipParentDir -ErrorAction SilentlyContinue)) {
     try { New-Item -ItemType Directory -Path $zipParentDir -Force -ErrorAction Stop | Out-Null } catch {
@@ -426,7 +552,7 @@ if (-not [string]::IsNullOrWhiteSpace($zipParentDir) -and -not (Test-Path -Liter
     }
 }
 
-# Prevent silent overwrite unless -Force is passed
+# Prevent silent overwrite unless -Force is passed; otherwise append _1, _2, ... to preserve older zips.
 if (Test-Path -LiteralPath $resolvedZipPath -ErrorAction SilentlyContinue) {
     if ($Force) {
         try { Remove-Item -LiteralPath $resolvedZipPath -Force -ErrorAction Stop } catch {
@@ -434,6 +560,7 @@ if (Test-Path -LiteralPath $resolvedZipPath -ErrorAction SilentlyContinue) {
             exit 1
         }
     } else {
+        # Without -Force, append _1, _2, ... so earlier IIS log captures are never overwritten.
         $baseNoExt = [System.IO.Path]::Combine($zipParentDir, [System.IO.Path]::GetFileNameWithoutExtension($resolvedZipPath))
         $idx = 1
         while (Test-Path -LiteralPath "${baseNoExt}_$idx.zip" -ErrorAction SilentlyContinue) { $idx++ }
@@ -441,7 +568,7 @@ if (Test-Path -LiteralPath $resolvedZipPath -ErrorAction SilentlyContinue) {
     }
 }
 
-# Free-disk-space precheck
+# Free-disk-space precheck on staging and target drives so collection cannot fill a live server disk.
 try {
     $minRequiredBytes = [int64]([Math]::Max(20, $MaxZipSizeMB)) * 1MB
     $rootsToCheck = @(([System.IO.Path]::GetPathRoot($stagingDir)), ([System.IO.Path]::GetPathRoot($resolvedZipPath))) | Select-Object -Unique
@@ -455,6 +582,7 @@ try {
     }
 } catch {}
 
+# Create staged subdirectories: iis_logs\, httperr\, and manifest\.
 foreach ($sub in @('iis_logs', 'httperr', 'manifest')) {
     New-Item -ItemType Directory -Path (Join-Path $stagingDir $sub) -Force -ErrorAction SilentlyContinue | Out-Null
 }
@@ -462,11 +590,16 @@ foreach ($sub in @('iis_logs', 'httperr', 'manifest')) {
 Write-Output "NemesIIS IIS W3C & HTTPERR Log Export Started"
 Write-Output "Host: $env:COMPUTERNAME | SinceUtc: $($sinceUtc.ToString('o')) | MaxZipSizeMB: $MaxZipSizeMB"
 
+# ---------------------------------------------------------------------------
+# Step 2: Discover IIS W3C Log Directories & Copy Recent Logs Safely
+# ---------------------------------------------------------------------------
+# Normalize optional comma-separated directory arguments and parse IIS applicationHost.config.
 $extraLogDirsList = Resolve-CommaSeparatedList -InputValues $AdditionalLogDirs
 $iisLogOverList   = Resolve-CommaSeparatedList -InputValues $OverrideIisLogDirs
 
 $appHostInfo = Get-IisApplicationHostInfo -ConfigOverride $OverrideApplicationHostConfig
 
+# Build deduplicated list of IIS log directories (explicit override takes precedence over auto-discovery).
 $iisDirs = New-Object 'System.Collections.Generic.List[string]'
 $seenLogDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 if ($iisLogOverList.Count -gt 0) {
@@ -480,18 +613,20 @@ if ($iisLogOverList.Count -gt 0) {
     foreach ($d in $extraLogDirsList) { if ($seenLogDirs.Add($d)) { $iisDirs.Add($d) } }
 }
 
+# Copy all IIS .log files written on or after -SinceDate (newest first so budget caps drop oldest logs first).
 $copiedIisCount = 0
 $seenLogFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 $usedLeafNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 $ldIdx = 0
 foreach ($ld in $iisDirs) {
     $ldIdx++
+    # Record missing configured log directories cleanly in CollectionStatus.csv.
     if (-not (Test-Path -LiteralPath $ld -ErrorAction SilentlyContinue)) {
         Add-StatusRecord -Category 'IISLogs' -Target $ld -Status 'Absent' -Count 0
         continue
     }
     $foundLogs = Get-SafeChildItems -RootPath $ld -IncludeExtensions @('.log') -Category 'IISLogs' -MaxDepth 4
-    # Sanitize drive-root paths (e.g. "E:\") and prevent cross-drive folder name collisions
+    # Sanitize drive-root paths (e.g. "E:\") and prevent cross-drive folder name collisions inside iis_logs\.
     $rawLeaf = Split-Path -Leaf $ld
     $safeLeaf = if ([string]::IsNullOrWhiteSpace($rawLeaf) -or $rawLeaf -match '^[A-Za-z]:\\?$') {
         "Drive_" + $ld.Substring(0, 1)
@@ -500,6 +635,7 @@ foreach ($ld in $iisDirs) {
     }
     if (-not $usedLeafNames.Add($safeLeaf)) { $safeLeaf = "${safeLeaf}_$ldIdx" }
     $dirCount = 0
+    # Deduplicate overlapping parent/child directories via $seenLogFiles and copy via FileShare.ReadWrite.
     foreach ($lf in ($foundLogs | Where-Object { $_.LastWriteTimeUtc -ge $sinceUtc } | Sort-Object LastWriteTimeUtc -Descending)) {
         if (-not $seenLogFiles.Add($lf.FullName)) { continue }
         $rel = $lf.FullName.Substring($ld.TrimEnd('\').Length).TrimStart('\')
@@ -517,13 +653,18 @@ if ($appHostInfo.DontLogConfigured -or $appHostInfo.LoggingDisabledSites.Count -
     Add-StatusRecord -Category 'IISLogs' -Target 'LoggingConfig' -Status 'PartialLoggingDisabled' -Count $appHostInfo.LoggingDisabledSites.Count -Detail "DontLog=$($appHostInfo.DontLogConfigured); DisabledSites=$($appHostInfo.LoggingDisabledSites -join ',')"
 }
 
+# ---------------------------------------------------------------------------
+# Step 3: Read HTTP.sys Registry Settings & Collect Recent HTTPERR Logs
+# ---------------------------------------------------------------------------
 # Read HTTP.sys Error Logging parameters (EnableErrorLogging, ErrorLoggingDir, ErrorLogFileTruncateSize)
+# Why: HTTPERR logs capture malformed requests and CVE-2026-105519 / desync anomalies dropped before IIS.
 $httpErrEnabled = $true
 $regHttpErrDir = $null
 $httpErrTruncate = 1048576
 try {
     $httpParams = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\HTTP\Parameters' -ErrorAction SilentlyContinue
     if ($null -ne $httpParams) {
+        # Record whether HTTPERR logging is enabled, any custom log directory, and rotation size.
         if ($null -ne $httpParams.EnableErrorLogging -and [int]$httpParams.EnableErrorLogging -eq 0) { $httpErrEnabled = $false }
         if (-not [string]::IsNullOrWhiteSpace([string]$httpParams.ErrorLoggingDir)) {
             $regHttpErrDir = [Environment]::ExpandEnvironmentVariables([string]$httpParams.ErrorLoggingDir)
@@ -532,6 +673,7 @@ try {
     }
 } catch {}
 
+# Resolve effective HTTPERR path: CLI override -> registry ErrorLoggingDir -> Windows default.
 $httpErrDir = if (-not [string]::IsNullOrWhiteSpace($OverrideHttpErrDir)) {
     $OverrideHttpErrDir
 } elseif (-not [string]::IsNullOrWhiteSpace($regHttpErrDir)) {
@@ -539,6 +681,7 @@ $httpErrDir = if (-not [string]::IsNullOrWhiteSpace($OverrideHttpErrDir)) {
 } else {
     Join-Path $env:SystemRoot 'System32\LogFiles\HTTPERR'
 }
+# Copy HTTPERR .log files modified since -SinceDate (newest first) via FileShare.ReadWrite.
 if (Test-Path -LiteralPath $httpErrDir -ErrorAction SilentlyContinue) {
     $errLogs = Get-SafeChildItems -RootPath $httpErrDir -IncludeExtensions @('.log') -Category 'HttpErr' -MaxDepth 2
     $errCopied = 0
@@ -552,6 +695,9 @@ if (Test-Path -LiteralPath $httpErrDir -ErrorAction SilentlyContinue) {
 }
 
 
+# ---------------------------------------------------------------------------
+# Step 4: Write Manifests, Hash All Staged Files, Compress .zip & .sha256
+# ---------------------------------------------------------------------------
 # Write manifests, SHA-256 FileHashes.csv, compress to .zip, and write .sha256 sidecar
 $statusCsvPath = Join-Path $stagingDir 'manifest\CollectionStatus.csv'
 $errorsCsvPath = Join-Path $stagingDir 'manifest\CollectionErrors.csv'
@@ -560,6 +706,7 @@ $hashesCsvPath = Join-Path $stagingDir 'manifest\FileHashes.csv'
 Write-Utf8Csv -Rows $script:CollectionStatus.ToArray() -Path $statusCsvPath -Headers @('Category','Target','Status','Count','Detail')
 Write-Utf8Csv -Rows $script:CollectionErrors.ToArray() -Path $errorsCsvPath -Headers @('TimestampUtc','Category','Target','Error')
 
+# Hash every staged file (excluding FileHashes.csv itself) and join original source provenance metadata.
 $allStagedFiles = Get-SafeChildItems -RootPath $stagingDir -Category 'Manifest' -MaxDepth 10
 $hashRows = New-Object 'System.Collections.Generic.List[object]'
 foreach ($sf in $allStagedFiles) {
@@ -567,6 +714,7 @@ foreach ($sf in $allStagedFiles) {
     $relPath = $sf.FullName.Substring($stagingDir.TrimEnd('\').Length).TrimStart('\')
     $sha = Get-SafeFileSha256 -Path $sf.FullName
     $srcMeta = if ($script:SourceMetadataByDest.ContainsKey($sf.FullName)) { $script:SourceMetadataByDest[$sf.FullName] } else { $null }
+    # Pair each staged file's SHA-256 with its original source path and UTC timestamps.
     $hashRows.Add([PSCustomObject]@{
         RelativePath           = $relPath
         Bytes                  = $sf.Length
@@ -579,12 +727,14 @@ foreach ($sf in $allStagedFiles) {
 }
 Write-Utf8Csv -Rows $hashRows.ToArray() -Path $hashesCsvPath -Headers @('RelativePath','Bytes','SHA256','LastWriteTimeUtc','SourcePath','SourceCreationTimeUtc','SourceLastWriteTimeUtc')
 
+# Compress staging folder using .NET ZipFile (fast, avoids PS 5.1 Compress-Archive quirks), with fallback.
 $zipSucceeded = $false
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
     [System.IO.Compression.ZipFile]::CreateFromDirectory($stagingDir, $resolvedZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
     $zipSucceeded = $true
 } catch {
+    # Fallback to Compress-Archive if System.IO.Compression.FileSystem is unavailable.
     try {
         Compress-Archive -Path (Join-Path $stagingDir '*') -DestinationPath $resolvedZipPath -Force -ErrorAction Stop
         $zipSucceeded = $true
@@ -594,10 +744,12 @@ try {
     }
 }
 
+# Clean up temporary staging folder once compression succeeds (unless -KeepStagingDir is specified).
 if ($zipSucceeded -and -not $KeepStagingDir) {
     try { Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}
 }
 
+# Compute final .zip SHA-256 digest and write GNU-compatible .sha256 sidecar for transfer verification.
 $zipLeafName = Split-Path -Leaf $resolvedZipPath
 $zipBytes = (Get-Item -LiteralPath $resolvedZipPath -ErrorAction SilentlyContinue).Length
 $zipMB = [Math]::Round(($zipBytes / 1MB), 3)
@@ -607,6 +759,7 @@ if (-not [string]::IsNullOrWhiteSpace($zipSha256)) {
     try { [System.IO.File]::WriteAllText($zipShaSidecarPath, ("$zipSha256  $zipLeafName`n"), (New-Object System.Text.UTF8Encoding($false))) } catch {}
 }
 
+# Emit structured summary lines for Live Response / Falcon RTR console operators.
 Write-Output '------------------------------------------------------------------------'
 Write-Output "ExportStatus     : Success"
 Write-Output "ZipPath          : $resolvedZipPath"

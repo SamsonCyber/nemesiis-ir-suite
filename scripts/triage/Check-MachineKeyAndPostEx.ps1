@@ -1,22 +1,162 @@
 <#
 .SYNOPSIS
-    Read-only ASP.NET MachineKey exposure, w3wp.exe descendants, BYOVD, and persistence check.
+    Read-only ASP.NET <machineKey> exposure audit, live w3wp.exe descendant process hunter,
+    BYOVD kernel driver scanner, and NemesIIS post-exploitation persistence checker (Check 08).
 
 .DESCRIPTION
-    Standalone Windows PowerShell 5.1+ script safe for Microsoft Defender Live Response and
-    CrowdStrike Falcon RTR. Checks:
-      - Redacted <machineKey> audit across machine.config, Framework web.config, and site web.config
-        (NEVER prints raw validationKey/decryptionKey values; outputs 12-char SHA-256 fingerprints only)
-      - Shared AppPool identity HKCU\AutoGenKeyV4 risk & AspNetEnforceViewStateMac registry overrides
-      - Active w3wp.exe child/descendant process tree (cmd, powershell, whoami, certutil, curl, etc.)
-      - Known NemesIIS WinWatchdog BYOVD drivers and System32\drivers\*.sys SHA-256 matching
-      - Rogue backdoor local user accounts (nmsadm, svc_iis*, svc32, system32)
-      - Dec 8+ scheduled tasks, Run keys, Startup items, and Defender Temporary ASP.NET Files exclusions
+    Standalone Windows PowerShell 5.1+ incident response triage script designed for Microsoft Defender
+    for Endpoint Live Response, CrowdStrike Falcon Real Time Response (RTR), and local PowerShell.
+
+    ATTACK STAGE & VULNERABILITY SCOPE:
+    Assesses both cryptographic ViewState/MachineKey exposure (which allows attackers who steal a
+    static or shared key to forge ViewState RCE even AFTER patching) and active post-exploitation
+    persistence following:
+      - NemesIIS (CVE-2026-142748) ASP.NET CodeDOM remote code execution
+      - CVE-2026-105519 IIS/ASP.NET exploitation chain
+      - IIS2Bleed (CVE-2026-145705) memory disclosure / machineKey leakage and follow-on persistence
+
+    STEP-BY-STEP WALKTHROUGH OF WHAT THIS SCRIPT DOES:
+      1. Parses applicationHost.config as plain XML (no WebAdministration module required) to gather
+         all IIS site webroots and identify Application Pools sharing a common identity (which share
+         HKCU\AutoGenKeyV4 keys).
+      2. Audits machine.config, Framework web.config (32/64-bit v4 and v2), and every site web.config
+         (including external <machineKey configSource="..."> files) for:
+         - Explicit static <machineKey> entries (NEVER prints raw keys; computes a non-reversible
+           12-char SHA-256 fingerprint instead)
+         - Weak validation/decryption algorithms (MD5, SHA1, DES, 3DES)
+         - Disabled ViewState MAC (<pages enableViewStateMac="false">) or registry override
+           AspNetEnforceViewStateMac=0
+         - Counts AutoGenKeys registry presence (never reads/prints key bytes)
+      3. Walks the live Win32_Process tree via breadth-first search (up to depth 6) rooted at every
+         running w3wp.exe worker process to detect active webshell child processes (cmd, powershell,
+         certutil, curl, mshta, rundll32, msbuild, nxc, sqlps, appcmd) and deeper descendants
+         harvesting machineKey/AutoGenKey/cloud metadata (169.254.169.254), plus WmiPrvSE.exe ->
+         notepad++.exe lateral execution (Field Effect NemesIIS TTP).
+      4. Checks Scheduled Tasks (unless -SkipScheduledTasks), HKLM/HKCU Run keys (WinHost,
+         WinNetCacheSvc), Startup folder scripts (MicrosoftEdgeUpdate.cmd, <8hex>_svc.cmd), and
+         backdoor local accounts (nmsadm, svc_iis*, svc32, system32).
+      5. Checks %SystemRoot%\System32\drivers for known NemesIIS WinWatchdog BYOVD kernel drivers
+         (HWAudioOs2Ec.sys, biontdrv.sys, BootRepair.sys, WinRing0x64.sys) and SHA-256 hashes
+         System32\drivers\*.sys (<= 20 MB) against the 192-hash NemesIIS malware catalog.
+      6. Inspects Windows Defender exclusions across GPO Policy registry, Local registry, and
+         Get-MpPreference for attacker-added exclusions (ProgramData\WinHost/netsvc/xmllite,
+         xmrig/nw2.exe, *.q7x, wildcard *) AND for Temporary ASP.NET Files / custom tempDirectory
+         exclusions (distinguishing GPO-only advisory exclusions from local/active exclusions).
+      7. Prints a concise Clear/Probable/Positive checklist summary including exact remediation
+         ordering (Dump w3wp.exe -> Patch -> Full Reboot -> Rotate machineKey) and optional JSON.
+
+    EXACT PATHS, REGISTRY KEYS, AND PROCESSES ACCESSED:
+      - Filesystem (Read-Only):
+        * %SystemRoot%\System32\inetsrv\Config\applicationHost.config (or -OverrideApplicationHostConfig)
+        * %SystemRoot%\Microsoft.NET\Framework{64,}\v{4.0.30319,2.0.50727}\Config\{web.config,machine.config}
+        * <WebRoot>\web.config (plus any <machineKey configSource="..."> referenced XML files)
+        * %ProgramData%\Microsoft\Crypto\RSA\MachineKeys (checks 1-entry directory listing access only)
+        * %SystemRoot%\System32\drivers\*.sys (<= 20 MB, SHA-256 hashed read-only)
+        * %ProgramData%\Microsoft\Windows\Start Menu\Programs\Startup and %APPDATA%\...\Startup
+      - Filesystem (Optional Write): Only writes a JSON file if -JsonOutPath is explicitly supplied.
+      - Registry Keys (Read-Only):
+        * HKLM:\SOFTWARE\Microsoft\.NETFramework\v4.0.30319 (AspNetEnforceViewStateMac)
+        * HKLM:\SOFTWARE\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeys (and Wow6432Node) - subkey count only
+        * HKEY_USERS\*\Software\Microsoft\ASP.NET\{4.0.30319.0,2.0.50727.0} - AutoGenKey presence only
+        * HKLM:\SECURITY\Policy\Secrets\L$ASP.NETAutoGenKeysV44.0.30319.0 - Test-Path existence check
+          ONLY when already running as SYSTEM (S-1-5-18); NEVER reads secret values and skipped for Admin/User
+        * HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run and HKCU:\...\Run
+        * HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions\{Paths,Processes,Extensions}
+        * HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\{Paths,Processes,Extensions}
+      - Processes & OS Queries (Read-Only):
+        * Get-CimInstance Win32_Process (metadata/parent PID/command lines only; NEVER reads process
+          memory and NEVER opens lsass.exe)
+        * Get-ScheduledTask (optional), Get-LocalUser, Get-MpPreference
+
+    EDR / AV / LIVE RESPONSE SAFETY NOTES:
+      - Strictly read-only inspection (except optional -JsonOutPath output).
+      - Zero outbound network calls (100% offline).
+      - Zero binary execution, zero driver loading, and zero process memory reading.
+      - Zero raw <machineKey> secret printing: validationKey and decryptionKey values are hashed into
+        non-reversible 12-char [REDACTED-SHA256:...] fingerprints before logging or JSON export.
+      - Zero lsass.exe access and zero HKLM\SECURITY secret-value reads (only boolean Test-Path on
+        L$ASP.NETAutoGenKeysV4 when running as SYSTEM).
+
+    PLAIN-ENGLISH RATING GUIDE (CLEAR / PROBABLE / POSITIVE):
+      - Clear:
+        Trigger : No active w3wp.exe shell descendants, no NemesIIS persistence/BYOVD/Defender
+                  tampering, ViewStateMac is enforced with strong algorithms, and either default
+                  AutoGenKeys are used OR an explicit static <machineKey> exists WITHOUT prior
+                  exploit evidence (-PriorExploitEvidence not set).
+        Anti-FP : A clean (even unpatched) IIS server with default AutoGenKeys or a clean explicit
+                  static <machineKey> rates Clear (explicit key is noted in Why/Meaning as a
+                  rotation reminder). Pre-Dec-8 validly signed WinRing0x64.sys hardware/RGB drivers
+                  are recorded as baseline info rather than Probable. GPO-only Temporary ASP.NET
+                  Files Defender exclusions without prior exploit evidence are noted as advisories
+                  rather than elevating to Probable.
+        Next    : If an explicit static <machineKey> is present and the host was ever internet-exposed
+                  while unpatched, plan a key rotation after patching and full reboot.
+      - Probable:
+        Trigger : Weak ViewState/machineKey configuration (MD5/SHA1/DES/3DES or ViewStateMac disabled),
+                  an explicit static <machineKey> present WITH -PriorExploitEvidence set, a rogue
+                  NemesIIS backdoor local user account, an unsigned or Dec 8+ BYOVD driver candidate,
+                  or a local/non-GPO Defender exclusion covering Temporary ASP.NET Files, IIS/compiler
+                  processes, or executable/ASP.NET file extensions.
+        Next    : Review the specific finding immediately. If exploit evidence exists, follow exact
+                  remediation order: Dump w3wp.exe memory -> Patch -> Full OS Reboot -> Rotate machineKey.
+      - Positive:
+        Trigger : Active w3wp.exe child shell or key-harvesting descendant process, WmiPrvSE.exe ->
+                  notepad++.exe execution, known NemesIIS Scheduled Task / Run key / Startup script,
+                  confirmed malicious BYOVD kernel driver SHA-256 hash in System32\drivers, or
+                  attacker-specific Defender exclusions (WinHost/netsvc/xmllite/xmrig/q7x/*).
+        Next    : Active compromise or persistence detected. Keep host isolated, capture w3wp.exe
+                  memory dump BEFORE recycling AppPools or rebooting, then patch, reboot, and rotate
+                  all machineKey secrets across every node in the web farm.
+
+.PARAMETER SinceDate
+    UTC ISO-8601 start timestamp for the incident window (used to distinguish newly dropped Dec 8+
+    WinRing0x64.sys drivers from pre-existing legitimate hardware utilities).
+    Default: '2026-12-08T00:00:00Z'.
+
+.PARAMETER AdditionalWebRoots
+    Optional comma-separated extra IIS physical webroot paths whose web.config files should also be
+    audited for <machineKey> and custom tempDirectory settings. Default: unset.
+
+.PARAMETER PriorExploitEvidence
+    Switch indicating that an earlier triage check (e.g., Check 02/03/06/07) already found Probable
+    or Positive exploit indicators on this host. When set, an explicit static <machineKey> or GPO
+    Temporary ASP.NET Files Defender exclusion escalates to Probable so key rotation is prioritized.
+    Default: off (set automatically by Run-AllTriageChecks.ps1 when prior checks flag).
+
+.PARAMETER JsonOutPath
+    Optional file path to write the full structured JSON triage report (keys remain redacted).
+    Default: unset.
+
+.PARAMETER MaxRuntimeSeconds
+    Soft maximum runtime budget in seconds (minimum floor 30s; reserves 5s to print the verdict).
+    Default: 180.
+
+.PARAMETER QuietBanner
+    Switch to suppress the top host/timestamp banner. Default: off. Used by Run-AllTriageChecks.ps1.
+
+.PARAMETER OverrideWebRoots
+    Optional comma-separated list of webroot directories to inspect INSTEAD of applicationHost.config
+    and standard IIS defaults. Default: unset (used for testing or offline fixtures).
+
+.PARAMETER OverrideApplicationHostConfig
+    Optional path to an alternate applicationHost.config XML file. Default: unset (uses
+    %SystemRoot%\System32\inetsrv\Config\applicationHost.config).
+
+.PARAMETER SkipScheduledTasks
+    Switch to skip Get-ScheduledTask enumeration (useful in restricted non-admin contexts or fast
+    targeted unit tests). Default: off.
 
 .EXAMPLE
-    .\Check-MachineKeyAndPostEx.ps1 -SinceDate 2026-12-08T00:00:00Z
+    # Microsoft Defender for Endpoint Live Response
+    run Check-MachineKeyAndPostEx.ps1 -parameters "-SinceDate 2026-12-08T00:00:00Z"
+
 .EXAMPLE
-    .\Check-MachineKeyAndPostEx.ps1 -PriorExploitEvidence
+    # CrowdStrike Falcon Real Time Response (RTR) (with -PriorExploitEvidence after a hit in Check 06)
+    runscript -CloudFile="Check-MachineKeyAndPostEx.ps1" -CommandLine="-SinceDate 2026-12-08T00:00:00Z -PriorExploitEvidence"
+
+.EXAMPLE
+    # Local PowerShell
+    .\Check-MachineKeyAndPostEx.ps1 -SinceDate 2026-12-08T00:00:00Z -PriorExploitEvidence
 #>
 [CmdletBinding()]
 param(
@@ -36,6 +176,7 @@ param(
 # suppresses CLIXML progress noise in headless RTR/LR terminals.
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
+# Why: Enforce a 30-second minimum floor on the wall-clock stopwatch so the script always exits cleanly within RTR/LR limits.
 $script:Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:MaxRuntime = [Math]::Max(30, $MaxRuntimeSeconds)
 
@@ -45,6 +186,7 @@ function Test-BudgetExceeded {
         Checks whether the script has reached its soft runtime budget (leaving a small
         margin to print OverallVerdict and RecommendedAction cleanly).
     #>
+    # Why: Leave 5 seconds at the end so final status, guidance, and optional JSON export complete cleanly.
     return ($script:Stopwatch.Elapsed.TotalSeconds -ge ($script:MaxRuntime - 5))
 }
 
@@ -55,13 +197,16 @@ function Resolve-CommaSeparatedList {
         containing commas (e.g., "C:\web1,D:\web2") split cleanly into trimmed unique paths.
     #>
     param([string[]]$InputValues)
+    # Step 1: Prepare ordered list and case-insensitive HashSet to deduplicate expanded paths.
     $list = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($null -eq $InputValues) { return @() }
+    # Step 2: Split comma-separated entries, trim quotes, expand %ENV% vars, and deduplicate.
     foreach ($item in $InputValues) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
         foreach ($part in ($item -split ',')) {
             $trimmed = $part.Trim().Trim('"').Trim("'")
+            # Why: Expand %SystemDrive%/%SystemRoot% so caller paths match normalized IIS physical paths.
             if (-not [string]::IsNullOrWhiteSpace($trimmed)) {
                 $expanded = [Environment]::ExpandEnvironmentVariables($trimmed)
                 if ($seen.Add($expanded)) {
@@ -80,6 +225,7 @@ function ConvertTo-UtcDateTime {
         Returns $null on invalid input so caller can exit cleanly without red stack traces.
     #>
     param([string]$DateString)
+    # Why: InvariantCulture + AssumeUniversal avoids locale-dependent date parsing issues across global Windows servers.
     if ([string]::IsNullOrWhiteSpace($DateString)) { return $null }
     $parsed = [datetime]::MinValue
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
@@ -102,14 +248,17 @@ function Read-TextFileShared {
     $fs = $null
     $sr = $null
     try {
+        # Step 1: Enforce size cap before loading XML config text into memory.
         $fi = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
         if ($null -eq $fi -or $fi.Length -gt $MaxBytes) { return $null }
+        # Step 2: Open with FileShare.ReadWrite and BOM auto-detection so locked IIS configs remain readable.
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
         return $sr.ReadToEnd()
     } catch {
         return $null
     } finally {
+        # Step 3: Always release stream and file handles cleanly.
         if ($null -ne $sr) { try { $sr.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -125,13 +274,16 @@ function Get-SafeFileSha256 {
     $fs = $null
     $sha = $null
     try {
+        # Step 1: Open read-only with FileShare.ReadWrite so loaded kernel drivers (*.sys) can be hashed safely.
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        # Step 2: Compute lowercase SHA-256 hex digest without executing or loading the binary.
         $sha = [System.Security.Cryptography.SHA256]::Create()
         $hashBytes = $sha.ComputeHash($fs)
         return ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
     } catch {
         return $null
     } finally {
+        # Step 3: Dispose crypto provider and file handle cleanly.
         if ($null -ne $sha) { try { $sha.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -144,8 +296,10 @@ function Get-RedactedKeyFingerprint {
         12-hex-char SHA-256 prefix or auto-generation indicator.
     #>
     param([string]$Value)
+    # Step 1: Pass through empty/AutoGenerate placeholders directly since they contain no secret material.
     if ([string]::IsNullOrWhiteSpace($Value)) { return '[UNSET]' }
     if ($Value -match '(?i)AutoGenerate') { return $Value.Trim() }
+    # Step 2: Hash any static key secret via SHA-256 and return ONLY the first 12 hex chars so live secrets never leak to console/SIEM/JSON.
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($Value.Trim())
@@ -164,11 +318,13 @@ function Get-IisApplicationHostInfo {
         to extract physical webroots, site log directories, and global log defaults.
     #>
     param([string]$ConfigOverride)
+    # Step 1: Resolve applicationHost.config path and initialize structured discovery object.
     $cfgPath = if (-not [string]::IsNullOrWhiteSpace($ConfigOverride)) {
         $ConfigOverride
     } else {
         Join-Path $env:SystemRoot 'System32\inetsrv\Config\applicationHost.config'
     }
+    # Initialize structured return object for site webroots, log directories, and shared AppPool identities.
     $info = [PSCustomObject]@{
         ConfigPath           = $cfgPath
         Exists               = $false
@@ -180,6 +336,7 @@ function Get-IisApplicationHostInfo {
         DontLogConfigured    = $false
         SharedPoolIdentities = New-Object 'System.Collections.Generic.List[string]'
     }
+    # Step 2: Read applicationHost.config safely; record Exists/AccessDenied cleanly on failure.
     if (-not (Test-Path -LiteralPath $cfgPath -ErrorAction SilentlyContinue)) {
         return $info
     }
@@ -190,6 +347,7 @@ function Get-IisApplicationHostInfo {
         return $info
     }
     try {
+        # Step 3: Parse XML and collect global siteDefaults log settings.
         [xml]$xml = $raw
         $defaultLogDir = $null
         $siteDefaultsNode = $xml.SelectSingleNode('/configuration/system.applicationHost/sites/siteDefaults/logFile')
@@ -197,6 +355,7 @@ function Get-IisApplicationHostInfo {
             if ($siteDefaultsNode.HasAttribute('enabled') -and $siteDefaultsNode.GetAttribute('enabled') -ieq 'false') {
                 $info.LoggingDisabledSites.Add('siteDefaults')
             }
+            # Expand any %SystemDrive% tokens in default IIS log directory path.
             if ($siteDefaultsNode.HasAttribute('directory')) {
                 $defaultLogDir = [Environment]::ExpandEnvironmentVariables($siteDefaultsNode.GetAttribute('directory'))
                 if (-not [string]::IsNullOrWhiteSpace($defaultLogDir)) {
@@ -205,7 +364,7 @@ function Get-IisApplicationHostInfo {
             }
         }
 
-        # Check <httpLogging dontLog="true" /> anywhere in applicationHost.config
+        # Step 4: Check for <httpLogging dontLog="true" /> anywhere in applicationHost.config.
         $dontLogNodes = $xml.SelectNodes('//httpLogging[@dontLog]')
         foreach ($dl in $dontLogNodes) {
             if ($dl.GetAttribute('dontLog') -ieq 'true') {
@@ -213,13 +372,16 @@ function Get-IisApplicationHostInfo {
             }
         }
 
-        # Enumerate Application Pool identities to detect shared HKCU\AutoGenKeyV4 risk
+        # Step 5: Enumerate Application Pool identities to detect multiple pools sharing the same Windows account.
+        # Why: Pools running under the same SpecificUser or built-in service account share HKCU\AutoGenKeyV4,
+        # so simply creating a new AppPool under the same account does NOT rotate ASP.NET auto-generated keys.
         $identityCounts = @{}
         $pools = $xml.SelectNodes('/configuration/system.applicationHost/applicationPools/add')
         foreach ($pool in $pools) {
             $pm = $pool.SelectSingleNode('processModel')
             $idType = if ($null -ne $pm -and $pm.HasAttribute('identityType')) { $pm.GetAttribute('identityType') } else { 'ApplicationPoolIdentity' }
             $userName = if ($null -ne $pm -and $pm.HasAttribute('userName')) { $pm.GetAttribute('userName') } else { '' }
+            # Resolve effective shared identity key (built-in service accounts or explicit SpecificUser accounts).
             $effId = if ($idType -ieq 'SpecificUser' -and -not [string]::IsNullOrWhiteSpace($userName)) {
                 "SpecificUser:$userName"
             } elseif ($idType -in @('NetworkService', 'LocalService', 'LocalSystem')) {
@@ -232,12 +394,14 @@ function Get-IisApplicationHostInfo {
                 $identityCounts[$effId]++
             }
         }
+        # Record any identity shared across more than one Application Pool.
         foreach ($kv in $identityCounts.GetEnumerator()) {
             if ($kv.Value -gt 1) {
                 $info.SharedPoolIdentities.Add("$($kv.Key) ($($kv.Value) pools)")
             }
         }
 
+        # Step 6: Extract every IIS site's log paths and physical virtualDirectory webroots.
         $sites = $xml.SelectNodes('/configuration/system.applicationHost/sites/site')
         if ($null -ne $sites) {
             $info.SiteCount = $sites.Count
@@ -245,10 +409,12 @@ function Get-IisApplicationHostInfo {
                 $siteName = $site.GetAttribute('name')
                 $siteId = $site.GetAttribute('id')
                 $siteLog = $site.SelectSingleNode('logFile')
+                # Check per-site logFile overrides or inherit the global siteDefaults log directory.
                 if ($null -ne $siteLog) {
                     if ($siteLog.HasAttribute('enabled') -and $siteLog.GetAttribute('enabled') -ieq 'false') {
                         $info.LoggingDisabledSites.Add($siteName)
                     }
+                    # Add both the configured base log directory and the per-site W3SVC<id> subfolder.
                     if ($siteLog.HasAttribute('directory')) {
                         $dir = [Environment]::ExpandEnvironmentVariables($siteLog.GetAttribute('directory'))
                         if (-not [string]::IsNullOrWhiteSpace($dir)) {
@@ -262,6 +428,7 @@ function Get-IisApplicationHostInfo {
                     $info.LogDirs.Add((Join-Path $defaultLogDir "W3SVC$siteId"))
                 }
 
+                # Why: Collecting every virtualDirectory physicalPath ensures every site's web.config is audited for <machineKey>.
                 $vdirs = $site.SelectNodes('.//virtualDirectory[@physicalPath]')
                 foreach ($vd in $vdirs) {
                     $pp = [Environment]::ExpandEnvironmentVariables($vd.GetAttribute('physicalPath'))
@@ -272,7 +439,7 @@ function Get-IisApplicationHostInfo {
             }
         }
     } catch {
-        # Ignore malformed XML cleanly; caller falls back to default paths
+        # Why: Ignore malformed XML cleanly so caller falls back to default IIS webroot paths.
     }
     return $info
 }
@@ -293,6 +460,7 @@ function New-CheckResult {
         [string]$Meaning,
         [object[]]$EvidenceItems = @()
     )
+    # Why: Return a uniform result schema across all triage checks for console and JSON consumers.
     return [PSCustomObject]@{
         CheckId       = $CheckId
         Title         = $Title
@@ -321,6 +489,7 @@ function Write-ChecklistOutput {
         [int]$MaxEvidenceLines = 8
     )
 
+    # Step 1: Detect execution privilege level (SYSTEM / Admin / Limited) for banner and JSON audit context.
     $elevation = 'Limited'
     try {
         $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -328,6 +497,7 @@ function Write-ChecklistOutput {
         elseif ((New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $elevation = 'Admin' }
     } catch {}
 
+    # Step 2: Print banner unless suppressed by -QuietBanner.
     if (-not $QuietBanner) {
         Write-Output '========================================================================'
         Write-Output $ScriptTitle
@@ -338,11 +508,13 @@ function Write-ChecklistOutput {
         Write-Output '========================================================================'
     }
 
+    # Step 3: Print verdict, coverage, bounded Why explanation, and plain-English Meaning.
     $whyOut = if ($Result.Why.Length -gt 450) { $Result.Why.Substring(0, 447) + '...' } else { $Result.Why }
     Write-Output "[$($Result.Status)] $($Result.CheckId) (Coverage: $($Result.Coverage))"
     Write-Output "  Why    : $whyOut"
     Write-Output "  Meaning: $($Result.Meaning)"
 
+    # Step 4: Print bounded top non-benign evidence items when verdict is Probable or Positive.
     if ($Result.Status -ne 'Clear' -and $null -ne $Result.EvidenceItems -and $Result.EvidenceItems.Count -gt 0) {
         $interesting = @($Result.EvidenceItems | Where-Object {
             ($null -eq $_.Classification -or $_.Classification -ne 'Benign') -and
@@ -351,6 +523,7 @@ function Write-ChecklistOutput {
         if ($interesting.Count -gt 0) {
             Write-Output "  Top Evidence (showing $([Math]::Min($MaxEvidenceLines, $interesting.Count)) of $($interesting.Count)):"
             $shown = 0
+            # Why: Format non-empty properties per item and cap values at 120 chars for concise LR/RTR output.
             foreach ($ev in $interesting) {
                 if ($shown -ge $MaxEvidenceLines) { break }
                 $parts = New-Object 'System.Collections.Generic.List[string]'
@@ -360,20 +533,24 @@ function Write-ChecklistOutput {
                     if ($v.Length -gt 120) { $v = $v.Substring(0, 117) + '...' }
                     $parts.Add("$($prop.Name)=$v")
                 }
+                # Emit the pipe-delimited summary line and increment the displayed counter.
                 Write-Output ("    - " + ($parts -join ' | '))
                 $shown++
             }
         }
     }
 
+    # Step 5: Emit elapsed runtime seconds.
     Write-Output "ElapsedSeconds: $([Math]::Round($script:Stopwatch.Elapsed.TotalSeconds, 2))"
 
+    # Step 6: Optionally write full structured UTF-8 JSON report when -JsonOutPath is set (all keys stay redacted).
     if (-not [string]::IsNullOrWhiteSpace($JsonOutPath)) {
         try {
             $parentDir = Split-Path -Parent $JsonOutPath
             if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir -ErrorAction SilentlyContinue)) {
                 New-Item -ItemType Directory -Path $parentDir -Force -ErrorAction Stop | Out-Null
             }
+            # Build JSON envelope with host metadata and full redacted check evidence.
             $payload = [PSCustomObject]@{
                 Hostname  = $env:COMPUTERNAME
                 RunUtc    = (Get-Date).ToUniversalTime().ToString('o')
@@ -381,6 +558,7 @@ function Write-ChecklistOutput {
                 Elevation = $elevation
                 Check     = $Result
             }
+            # Write UTF-8 (no BOM) JSON to disk; warn cleanly instead of throwing on permission failure.
             $jsonText = $payload | ConvertTo-Json -Depth 6
             [System.IO.File]::WriteAllText($JsonOutPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
             Write-Output "JsonReportWritten: $JsonOutPath"
@@ -390,8 +568,19 @@ function Write-ChecklistOutput {
     }
 }
 
-# Verified 64-char SHA-256 malware hashes from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar,
-# plus Wave 1 NemesIIS threat intel (Unit 42, Acronis TRU, Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Talos, Ben Young, pseudosu)
+# ========================================================================
+# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (192 VERIFIED MALWARE HASHES)
+# ========================================================================
+# What this table is:
+#   An offline lookup dictionary mapping lowercase 64-char SHA-256 hashes of known NemesIIS
+#   WinWatchdog BYOVD kernel drivers (HWAudioOs2Ec.sys, biontdrv.sys, BootRepair.sys,
+#   WinRing0x64.sys), webshells, loaders, ransomware, RATs, and miners to source/family labels.
+# Where the hashes come from:
+#   Public advisories from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar, Palo Alto Unit 42,
+#   Acronis TRU, Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Cisco Talos, Field Effect,
+#   Ben Young, pseudosu, Divert, r3nzsec, watchTowr, and Lupovis.
+# Why it is embedded inline:
+#   Allows 100% standalone, offline System32\drivers\*.sys verification in Live Response / Falcon RTR.
 $script:MaliciousSha256Catalog = @{
     '99e2740d5b3ce0b2d3b72e624530c20a48343333288eee41fa0cdd830abfefd9' = 'godpotato_loader.exe / NmsLoader (Blackfish)'
     'fb603f9e5a3031e03a857e80e410dd78eac34bc43cb0005db73d61b860a1d349' = 'yk_aio.dll VPP Rootkit/Miner (Blackfish)'
@@ -602,19 +791,23 @@ function Invoke-Check08MachineKeyAndPostEx {
         [bool]$PriorExploitEvidence,
         [switch]$SkipTasks
     )
+    # Step 1: Initialize evidence and verdict accumulators.
     $evidence = New-Object 'System.Collections.Generic.List[object]'
     $positives = New-Object 'System.Collections.Generic.List[string]'
     $probables = New-Object 'System.Collections.Generic.List[string]'
     $coverage = 'Verified'
 
-    # 1. Inspect configs for <machineKey> (machine.config, Framework web.config, site web.config + <location> + relative configSource)
-    #    Note: Do NOT search applicationHost.config for <machineKey> (allowDefinition="MachineToApplication"); use applicationHost.config for site/AppPool enumeration only.
+    # Step 2: Build the list of .NET Framework and site config files eligible to contain <machineKey>.
+    # Why: Per IIS/ASP.NET schema (allowDefinition="MachineToApplication"), <machineKey> lives in
+    # machine.config, Framework web.config, or site web.config (NOT applicationHost.config).
     $configPaths = New-Object 'System.Collections.Generic.List[string]'
+    # Queue all 32-bit and 64-bit .NET Framework v4 and v2 machine.config / web.config files.
     foreach ($fwRel in @(
         'Microsoft.NET\Framework64\v4.0.30319\Config\web.config',
         'Microsoft.NET\Framework64\v4.0.30319\Config\machine.config',
         'Microsoft.NET\Framework\v4.0.30319\Config\web.config',
         'Microsoft.NET\Framework\v4.0.30319\Config\machine.config',
+        # Also cover legacy .NET Framework 2.0/3.5 64-bit and 32-bit configs if installed.
         'Microsoft.NET\Framework64\v2.0.50727\Config\web.config',
         'Microsoft.NET\Framework64\v2.0.50727\Config\machine.config',
         'Microsoft.NET\Framework\v2.0.50727\Config\web.config',
@@ -623,6 +816,7 @@ function Invoke-Check08MachineKeyAndPostEx {
         $p = Join-Path $env:SystemRoot $fwRel
         if (Test-Path -LiteralPath $p -ErrorAction SilentlyContinue) { $configPaths.Add($p) }
     }
+    # Add each discovered IIS site's web.config file if present on disk.
     foreach ($wr in $WebRoots) {
         $wc = Join-Path $wr 'web.config'
         if (Test-Path -LiteralPath $wc -ErrorAction SilentlyContinue) { $configPaths.Add($wc) }
@@ -632,6 +826,7 @@ function Invoke-Check08MachineKeyAndPostEx {
     $weakConfigFound = New-Object 'System.Collections.Generic.List[string]'
     $viewStateEncryptionAlways = $false
 
+    # Step 2a: Parse each .NET config XML safely, follow any external configSource, and redact key secrets.
     foreach ($cp in ($configPaths | Select-Object -Unique)) {
         $raw = Read-TextFileShared -Path $cp
         if ($null -eq $raw) { continue }
@@ -642,6 +837,7 @@ function Invoke-Check08MachineKeyAndPostEx {
                 $cs = [string]$mk.GetAttribute('configSource')
                 $targetNode = $mk
                 $sourceFile = $cp
+                # Why: Web farms often store <machineKey> in an external XML file via configSource="...".
                 if (-not [string]::IsNullOrWhiteSpace($cs)) {
                     $csExpanded = [Environment]::ExpandEnvironmentVariables($cs)
                     $csPath = if ([System.IO.Path]::IsPathRooted($csExpanded)) { $csExpanded } else { Join-Path (Split-Path -Parent $cp) $csExpanded }
@@ -653,6 +849,7 @@ function Invoke-Check08MachineKeyAndPostEx {
                         }
                     }
                 }
+                # Step 2b: Extract attributes and immediately redact validationKey/decryptionKey to 12-char SHA-256 prefixes.
                 $vk = [string]$targetNode.GetAttribute('validationKey')
                 $dk = [string]$targetNode.GetAttribute('decryptionKey')
                 $valAlg = [string]$targetNode.GetAttribute('validation')
@@ -661,6 +858,7 @@ function Invoke-Check08MachineKeyAndPostEx {
                 $vkRedacted = Get-RedactedKeyFingerprint -Value $vk
                 $dkRedacted = Get-RedactedKeyFingerprint -Value $dk
 
+                # Flag explicit static keys (informational unless PriorExploitEvidence is set) and legacy weak crypto algorithms.
                 if (-not [string]::IsNullOrWhiteSpace($vk) -and $vk -notmatch '(?i)AutoGenerate') {
                     $explicitKeysFound.Add("$sourceFile (validationKey=$vkRedacted, decryptionKey=$dkRedacted)")
                     $evidence.Add([PSCustomObject]@{ Type = 'ExplicitMachineKey'; File = $sourceFile; ValidationKey = $vkRedacted; DecryptionKey = $dkRedacted; ValidationAlg = $valAlg; DecryptionAlg = $decAlg })
@@ -670,6 +868,7 @@ function Invoke-Check08MachineKeyAndPostEx {
                 }
             }
 
+            # Step 2c: Check <pages> settings for disabled ViewState MAC (critical ViewState forgery weakness) and encryption mode.
             $pagesNodes = $xml.SelectNodes('//pages[@enableViewStateMac or @viewStateEncryptionMode]')
             foreach ($pn in $pagesNodes) {
                 if ([string]$pn.GetAttribute('enableViewStateMac') -ieq 'false') {
@@ -682,11 +881,12 @@ function Invoke-Check08MachineKeyAndPostEx {
         } catch {}
     }
 
+    # Step 2d: Record shared AppPool identities (if any) as evidence so analysts know HKCU\AutoGenKeyV4 is shared across pools.
     if ($AppHostInfo.SharedPoolIdentities.Count -gt 0) {
         $evidence.Add([PSCustomObject]@{ Type = 'SharedPoolIdentities'; Pools = ($AppHostInfo.SharedPoolIdentities -join '; ') })
     }
 
-    # Check registry AspNetEnforceViewStateMac override & AutoGenKeys presence safely (never read HKLM\SECURITY)
+    # Step 2e: Check registry override AspNetEnforceViewStateMac=0 (which silently weakens ViewState protection host-wide).
     try {
         $enforce = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\.NETFramework\v4.0.30319' -Name 'AspNetEnforceViewStateMac' -ErrorAction SilentlyContinue
         if ($null -ne $enforce -and $enforce.AspNetEnforceViewStateMac -eq 0) {
@@ -694,11 +894,13 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     } catch {}
 
+    # Step 2f: Count HKLM AutoGenKeys subkeys and loaded HKEY_USERS AutoGenKeyV4 presence (metadata count only; never reads key bytes).
     $autoGenKeyCount = 0
     foreach ($agPath in @(
         'HKLM:\SOFTWARE\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeys',
         'HKLM:\SOFTWARE\Wow6432Node\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeys'
     )) {
+        # Count per-SID AutoGenKeys subkeys under both 64-bit and 32-bit HKLM views.
         try {
             if (Test-Path -LiteralPath $agPath -ErrorAction SilentlyContinue) {
                 $subs = Get-ChildItem -LiteralPath $agPath -ErrorAction SilentlyContinue
@@ -707,7 +909,7 @@ function Invoke-Check08MachineKeyAndPostEx {
         } catch {}
     }
     try {
-        # Also inspect loaded HKEY_USERS hives for AutoGenKeyV4 / AutoGenKey entries (loaded profile AppPools)
+        # Why: AppPools with LoadUserProfile=true store auto-generated keys under their loaded HKEY_USERS hive.
         Get-ChildItem -Path 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | ForEach-Object {
             foreach ($subKeyRel in @('Software\Microsoft\ASP.NET\4.0.30319.0', 'Software\Microsoft\ASP.NET\2.0.50727.0')) {
                 $hkPath = Join-Path $_.PSPath $subKeyRel
@@ -719,7 +921,8 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     } catch {}
 
-    # Safely check LSA AutoGenKeys secret presence ONLY when running as SYSTEM (never print secret values)
+    # Step 2g: Check existence (boolean Test-Path ONLY) of the LSA AutoGenKeys key when already running as SYSTEM.
+    # Why: Never reads secret data or touches lsass.exe; skipped completely for Admin/Limited users to avoid EDR noise.
     $lsaAutoGenNote = 'L$ASP.NETAutoGenKeysV4 LSA secret requires SYSTEM context (not checked)'
     try {
         $currSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -730,17 +933,18 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     } catch {}
 
-    # Safely inspect RSA MachineKeys directory permissions/recent unexpected changes without crashing on strict ACLs
+    # Step 2h: Probe RSA MachineKeys folder accessibility safely (1 entry only; catches strict ACLs without erroring).
     try {
         $rsaDir = Join-Path $env:ProgramData 'Microsoft\Crypto\RSA\MachineKeys'
         if (Test-Path -LiteralPath $rsaDir -ErrorAction SilentlyContinue) {
             $null = Get-ChildItem -LiteralPath $rsaDir -ErrorAction Stop | Select-Object -First 1
         }
     } catch [System.UnauthorizedAccessException] {
-        # Expected for non-SYSTEM/restricted contexts; never treat as error
+        # Why: Restricted ACLs on MachineKeys are normal for non-SYSTEM contexts and never indicate an error.
     } catch {}
 
-    # 2. Live w3wp.exe process tree check (iterative BFS up to depth 6 to catch 3+ level child/grandchild/great-grandchild chains)
+    # Step 3: Walk live w3wp.exe process trees via iterative BFS (up to depth 6) using read-only Win32_Process metadata.
+    # Why: Multi-level BFS catches webshell -> cmd -> powershell -> certutil/key-harvester chains without opening process memory.
     $w3wpRunning = $false
     try {
         $allProcs = Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue
@@ -748,6 +952,7 @@ function Invoke-Check08MachineKeyAndPostEx {
         $queue = New-Object 'System.Collections.Generic.Queue[object]'
         $visitedPids = New-Object 'System.Collections.Generic.HashSet[int]'
 
+        # Step 3a: Index all running processes by ParentProcessId and seed the BFS queue with every w3wp.exe worker.
         foreach ($p in $allProcs) {
             $ppid = [int]$p.ParentProcessId
             if (-not $byParent.ContainsKey($ppid)) { $byParent[$ppid] = New-Object 'System.Collections.Generic.List[object]' }
@@ -761,6 +966,7 @@ function Invoke-Check08MachineKeyAndPostEx {
             }
         }
 
+        # Step 3b: Traverse children/descendants up to depth 6 and flag active shell spawns or machineKey/IMDS harvesters.
         while ($queue.Count -gt 0) {
             if (Test-BudgetExceeded) { $coverage = 'Partial'; break }
             $node = $queue.Dequeue()
@@ -775,6 +981,7 @@ function Invoke-Check08MachineKeyAndPostEx {
                 $queue.Enqueue([PSCustomObject]@{ Proc = $child; Depth = $nextDepth })
 
                 $cmd = [string]$child.CommandLine
+                # Flag direct w3wp.exe children matching common attacker shells/LOLBins (excluding benign whoami /priv health checks).
                 if ($nextDepth -eq 1 -and $child.Name -match '^(?i)(cmd|powershell|pwsh|certutil|curl|mshta|rundll32|msbuild|nxc|sqlps|appcmd)\.exe$') {
                     if ($cmd -match '(?i)(^|\\)cmd\.exe"?\s+/c\s+whoami\s+/priv\b') { continue }
                     $positives.Add("Live w3wp.exe child process: $($child.Name) (PID $cid)")
@@ -786,7 +993,7 @@ function Invoke-Check08MachineKeyAndPostEx {
                 }
             }
         }
-        # Flag suspicious WmiPrvSE -> notepad++.exe (Field Effect WMI lateral/scheduled npp_ loader)
+        # Step 3c: Detect WmiPrvSE.exe spawning notepad++.exe (documented Field Effect NemesIIS WMI/DLL-sideloading TTP).
         $procById08 = @{}
         foreach ($p in $allProcs) { $procById08[[int]$p.ProcessId] = $p }
         foreach ($p in $allProcs) {
@@ -800,10 +1007,11 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     } catch { $coverage = 'Partial' }
 
-    # 3. Persistence, BYOVD Drivers, Local Accounts & Defender Exclusion Checks
+    # Step 4: Inspect Scheduled Tasks for known NemesIIS persistence task names, paths, or Temp/ProgramData actions.
     if (-not $SkipTasks) {
         try {
             $tasks = Get-ScheduledTask -ErrorAction SilentlyContinue
+            # Check task names, \DeviceHealth\ folder, and Temp/ProgramData/Public execution paths.
             foreach ($t in $tasks) {
                 $tn = "$($t.TaskPath)$($t.TaskName)"
                 $execs = ($t.Actions | ForEach-Object { "$($_.Execute) $($_.Arguments)" }) -join ' '
@@ -817,10 +1025,12 @@ function Invoke-Check08MachineKeyAndPostEx {
         } catch { $coverage = 'Partial' }
     }
 
+    # Step 5: Inspect HKLM and HKCU Run keys for known NemesIIS persistence values (WinHost, WinNetCacheSvc).
     foreach ($rk in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run')) {
         try {
             if (Test-Path -LiteralPath $rk -ErrorAction SilentlyContinue) {
                 $props = Get-ItemProperty -LiteralPath $rk -ErrorAction SilentlyContinue
+                # Escalate immediately if either known NemesIIS Run persistence value exists.
                 foreach ($runName in @('WinHost', 'WinNetCacheSvc')) {
                     if ($null -ne $props.$runName) {
                         $positives.Add("Registry Run key '$runName' found in $rk -> $($props.$runName)")
@@ -831,10 +1041,11 @@ function Invoke-Check08MachineKeyAndPostEx {
         } catch {}
     }
 
-    # Check known NemesIIS WinWatchdog BYOVD kernel drivers AND hash System32\drivers\*.sys (catches BootRepair.sys and renamed BYOVD drivers)
+    # Step 6: Check System32\drivers for known NemesIIS WinWatchdog BYOVD kernel drivers and hash all *.sys drivers (<= 20 MB).
     $drvRoot = Join-Path $env:SystemRoot 'System32\drivers'
     $knownByovdNames = @('HWAudioOs2Ec.sys', 'biontdrv.sys', 'BootRepair.sys', 'WinRing0x64.sys')
     $checkedDrvNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    # Step 6a: Check known BYOVD driver filenames first with special anti-FP handling for legitimate pre-Dec-8 WinRing0x64.sys.
     foreach ($drvName in $knownByovdNames) {
         [void]$checkedDrvNames.Add($drvName)
         $drvPath = Join-Path $drvRoot $drvName
@@ -844,7 +1055,7 @@ function Invoke-Check08MachineKeyAndPostEx {
                 $positives.Add("WinWatchdog BYOVD driver in System32\drivers: $drvPath [$dsha]")
                 $evidence.Add([PSCustomObject]@{ Type = 'ByovdDriver'; Path = $drvPath; SHA256 = $dsha })
             } elseif ($drvName -ieq 'WinRing0x64.sys') {
-                # WinRing0x64.sys can exist on legitimate pre-Dec-8 hardware/RGB tools; only escalate if dropped Dec 8+ or unsigned
+                # Why: WinRing0x64.sys ships with legitimate hardware-monitoring/RGB tools; only escalate if dropped on/after SinceUtc or unsigned.
                 $drvItem = Get-Item -LiteralPath $drvPath -ErrorAction SilentlyContinue
                 $drvSigValid = $false
                 try { $drvSigValid = ((Get-AuthenticodeSignature -LiteralPath $drvPath -ErrorAction SilentlyContinue).Status -eq 'Valid') } catch {}
@@ -855,17 +1066,20 @@ function Invoke-Check08MachineKeyAndPostEx {
                     $evidence.Add([PSCustomObject]@{ Type = 'BaselineWinRing0Info'; Path = $drvPath; SHA256 = $dsha; SigValid = $drvSigValid })
                 }
             } else {
+                # Any other known NemesIIS BYOVD filename without a catalog hash match still rates Probable for review.
                 $probables.Add("Suspicious BYOVD driver candidate in System32\drivers: $drvPath [$dsha]")
                 $evidence.Add([PSCustomObject]@{ Type = 'ByovdDriver'; Path = $drvPath; SHA256 = $dsha })
             }
         }
     }
+    # Step 6b: Hash all remaining System32\drivers\*.sys files (<= 20 MB) to catch renamed BYOVD drivers by SHA-256.
     if (Test-Path -LiteralPath $drvRoot -ErrorAction SilentlyContinue) {
         try {
             $sysFiles = Get-ChildItem -LiteralPath $drvRoot -Filter '*.sys' -File -ErrorAction SilentlyContinue
             foreach ($sf in $sysFiles) {
                 if (Test-BudgetExceeded) { $coverage = 'Partial'; break }
                 if ($checkedDrvNames.Contains($sf.Name) -or $sf.Length -gt 20971520) { continue }
+                # Compute read-only SHA-256 and match against the 192-hash NemesIIS malware catalog.
                 $dsha = Get-SafeFileSha256 -Path $sf.FullName
                 if ($null -ne $dsha -and $script:MaliciousSha256Catalog.ContainsKey($dsha)) {
                     $positives.Add("Known malicious/BYOVD driver hash in System32\drivers: $($sf.FullName) [$dsha]")
@@ -875,7 +1089,7 @@ function Invoke-Check08MachineKeyAndPostEx {
         } catch {}
     }
 
-    # Check read-only local accounts for NemesIIS created backdoor users (nmsadm, svc_iis*, svc32, system32)
+    # Step 7: Check local Windows accounts (read-only) for NemesIIS backdoor usernames (nmsadm, svc_iis*, svc32, system32).
     try {
         if (Get-Command -Name 'Get-LocalUser' -ErrorAction SilentlyContinue) {
             $localUsers = Get-LocalUser -ErrorAction SilentlyContinue
@@ -888,10 +1102,12 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     } catch {}
 
+    # Step 8: Check All-Users and current-user Startup folders for NemesIIS persistence batch scripts.
     foreach ($startupDir in @(
         (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Startup'),
         (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup')
     )) {
+        # Match MicrosoftEdgeUpdate.cmd and <8hex>_svc.cmd startup loaders.
         if (Test-Path -LiteralPath $startupDir -ErrorAction SilentlyContinue) {
             Get-ChildItem -LiteralPath $startupDir -File -ErrorAction SilentlyContinue | ForEach-Object {
                 if ($_.Name -match '(?i)^(MicrosoftEdgeUpdate\.cmd|[0-9a-f]{8}_svc\.cmd)$') {
@@ -902,7 +1118,7 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     }
 
-    # Discover custom <compilation tempDirectory="..."> paths so Defender AV exclusions on custom ASP.NET temp paths are also caught
+    # Step 9: Discover any custom <compilation tempDirectory="..."> paths so Defender exclusions on custom ASP.NET caches are detected too.
     $customAspTempPaths = New-Object 'System.Collections.Generic.List[string]'
     foreach ($cfg in $configPaths) {
         $rawCfg = Read-TextFileShared -Path $cfg
@@ -911,7 +1127,9 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     }
 
-    # Collect Defender exclusions separately from GPO Policy vs Local registry + Get-MpPreference
+    # Step 10: Collect Windows Defender exclusions separately from GPO Policy registry vs Local registry + Get-MpPreference.
+    # Why: Separating GPO Policy exclusions from local exclusions prevents enterprise-wide IIS GPO baselines from
+    # causing Probable alerts on clean servers while still catching local attacker tampering and emitting GPO advisories.
     $defLocalPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $defPolicyPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $defLocalProcs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -920,6 +1138,7 @@ function Invoke-Check08MachineKeyAndPostEx {
     $defPolicyExts  = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $defAdvisories = New-Object 'System.Collections.Generic.List[string]'
 
+    # Step 10a: Read Defender Paths, Processes, and Extensions from Policy and Local registry hives.
     foreach ($hiveCfg in @(
         @{ Hive = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions'; P = $defPolicyPaths; R = $defPolicyProcs; E = $defPolicyExts },
         @{ Hive = 'HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions'; P = $defLocalPaths; R = $defLocalProcs; E = $defLocalExts }
@@ -930,6 +1149,7 @@ function Invoke-Check08MachineKeyAndPostEx {
             @{ Sub = 'Extensions'; TargetSet = $hiveCfg.E }
         )) {
             $regExPath = Join-Path $hiveCfg.Hive $subMap.Sub
+            # Enumerate registry value names under each exclusion subkey safely.
             try {
                 if (Test-Path -LiteralPath $regExPath -ErrorAction SilentlyContinue) {
                     $rkObj = Get-Item -LiteralPath $regExPath -ErrorAction SilentlyContinue
@@ -942,6 +1162,7 @@ function Invoke-Check08MachineKeyAndPostEx {
             } catch {}
         }
     }
+    # Step 10b: Supplement local exclusions with Get-MpPreference (ignoring entries already accounted for by GPO Policy).
     try {
         $mp = Get-MpPreference -ErrorAction SilentlyContinue
         if ($null -ne $mp) {
@@ -951,22 +1172,26 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     } catch {}
 
+    # Step 10c: Evaluate Defender Path exclusions (actor staging folders = Positive; Temporary ASP.NET Files = Probable or GPO Advisory).
     $allDefPaths = New-Object 'System.Collections.Generic.HashSet[string]' ($defLocalPaths, [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($pItem in $defPolicyPaths) { [void]$allDefPaths.Add($pItem) }
     foreach ($ep in $allDefPaths) {
         $epNorm = $ep.TrimEnd('\')
         $isPolicyOnly = ($defPolicyPaths.Contains($ep) -and -not $defLocalPaths.Contains($ep))
         $matchesCustomTemp = $false
+        # Check whether this excluded path covers any custom <compilation tempDirectory="..."> discovered in Step 9.
         foreach ($ctp in $customAspTempPaths) {
             if ($epNorm -ieq $ctp -or $epNorm.StartsWith($ctp + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
                 $matchesCustomTemp = $true
                 break
             }
         }
+        # Escalate actor staging paths to Positive; keep GPO-only Temporary ASP.NET Files exclusions as advisory unless PriorExploitEvidence is set.
         if ($ep -match '(?i)(\\ProgramData\\netsvc|\\ProgramData\\WinHost|\\ProgramData\\xmllite|\\System32\\comsvcs\.dll|\\SystemTemp\\nemesis_url)') {
             $positives.Add("Suspicious Defender ExclusionPath: $ep")
             $evidence.Add([PSCustomObject]@{ Type = 'DefenderExclusion'; Path = $ep; PolicyOnly = $isPolicyOnly })
         } elseif ($ep -match '(?i)Temporary ASP\.NET Files' -or $matchesCustomTemp) {
+            # Differentiate enterprise GPO baseline exclusions (advisory on clean hosts) from local or exploit-corroborated exclusions (Probable).
             if ($isPolicyOnly -and -not $PriorExploitEvidence) {
                 $defAdvisories.Add("GPO Policy excludes Temporary ASP.NET Files ($ep); review/remove per Link #29 so Defender inspects App_Web_*.dll")
                 $evidence.Add([PSCustomObject]@{ Type = 'DefenderGpoTempAspNetAdvisory'; Path = $ep })
@@ -977,6 +1202,7 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     }
 
+    # Step 10d: Evaluate Defender Process exclusions (NemesIIS malware/miners = Positive; IIS/compilers/LOLBins = Probable or GPO Advisory).
     $allDefProcs = New-Object 'System.Collections.Generic.HashSet[string]' ($defLocalProcs, [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($rItem in $defPolicyProcs) { [void]$allDefProcs.Add($rItem) }
     foreach ($pr in $allDefProcs) {
@@ -985,6 +1211,7 @@ function Invoke-Check08MachineKeyAndPostEx {
             $positives.Add("Suspicious Defender ExclusionProcess for NemesIIS malware/miner binary: $pr")
             $evidence.Add([PSCustomObject]@{ Type = 'DefenderExclusionProcess'; Process = $pr; PolicyOnly = $isPolicyOnly })
         } elseif ($pr -match '(?i)(w3wp\.exe|vbc\.exe|csc\.exe|powershell\.exe|cmd\.exe)') {
+            # Keep GPO-only IIS/compiler exclusions as advisory on clean hosts; escalate local or LOLBin exclusions to Probable.
             if ($isPolicyOnly -and -not $PriorExploitEvidence -and $pr -match '(?i)(w3wp\.exe|vbc\.exe|csc\.exe)') {
                 $defAdvisories.Add("GPO Policy excludes $pr from Defender; review per Link #29")
                 $evidence.Add([PSCustomObject]@{ Type = 'DefenderGpoProcessAdvisory'; Process = $pr })
@@ -995,6 +1222,7 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     }
 
+    # Step 10e: Evaluate Defender Extension exclusions (wildcard * or .q7x = Positive; executable/ASP.NET extensions = Probable).
     $allDefExts = New-Object 'System.Collections.Generic.HashSet[string]' ($defLocalExts, [System.StringComparer]::OrdinalIgnoreCase)
     foreach ($eItem in $defPolicyExts) { [void]$allDefExts.Add($eItem) }
     foreach ($ex in $allDefExts) {
@@ -1008,8 +1236,9 @@ function Invoke-Check08MachineKeyAndPostEx {
         }
     }
 
-    # Anti-FP Contract for Check 08:
-    # A clean (even unpatched) IIS host with default AutoGenKeys & ViewStateMac enabled MUST rate Clear!
+    # Step 11: Apply Anti-FP Contract for Check 08 and compute final verdict, remediation guidance, and summary.
+    # Why: A clean IIS host with default AutoGenKeys or an explicit static <machineKey> (without exploit evidence)
+    # MUST rate Clear so SOC analysts are not buried in false alarms on normal web farms.
     if ($weakConfigFound.Count -gt 0) {
         $probables.Add(($weakConfigFound -join '; '))
     }
@@ -1023,6 +1252,7 @@ function Invoke-Check08MachineKeyAndPostEx {
     $status = if ($positives.Count -gt 0) { 'Positive' } elseif ($probables.Count -gt 0) { 'Probable' } else { 'Clear' }
     $dumpHint = if ($w3wpRunning -and ($status -ne 'Clear' -or $PriorExploitEvidence)) { ' Capture w3wp.exe memory dump BEFORE recycling AppPools or rebooting.' } else { '' }
 
+    # Step 12: Format plain-English Why and Meaning strings including shared-AppPool and remediation-order guidance.
     $sharedPoolNote = if ($AppHostInfo.SharedPoolIdentities.Count -gt 0) {
         " Shared AppPool identities ($($AppHostInfo.SharedPoolIdentities -join ', ')) share HKCU\AutoGenKeyV4 (creating a new pool with the same service account does NOT rotate keys; use a new virtual account or explicit <machineKey>)."
     } else { '' }
@@ -1050,21 +1280,27 @@ function Invoke-Check08MachineKeyAndPostEx {
     }
 }
 
-# Execute Check 08
+# ========================================================================
+# SCRIPT ENTRY POINT: PARSE ARGUMENTS, DISCOVER WEBROOTS, AND RUN CHECK 08
+# ========================================================================
+# Step 1: Parse -SinceDate strictly as UTC ISO-8601; abort cleanly if invalid.
 $sinceUtc = ConvertTo-UtcDateTime -DateString $SinceDate
 if ($null -eq $sinceUtc) {
     Write-Output "[ERROR] Invalid -SinceDate '$SinceDate'. Use ISO-8601 UTC (e.g., 2026-12-08T00:00:00Z)."
     exit 1
 }
+# Step 2: Parse applicationHost.config and assemble the deduplicated webroot list (honoring -OverrideWebRoots if passed).
 $appHostInfo = Get-IisApplicationHostInfo -ConfigOverride $OverrideApplicationHostConfig
 $extraWebRootsList = Resolve-CommaSeparatedList -InputValues $AdditionalWebRoots
 $webOverList = Resolve-CommaSeparatedList -InputValues $OverrideWebRoots
 $webRootsAll = New-Object 'System.Collections.Generic.List[string]'
 $seenRoots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+# Use OverrideWebRoots exclusively when supplied; otherwise merge applicationHost.config, IIS defaults, and AdditionalWebRoots.
 if ($webOverList.Count -gt 0) {
     foreach ($r in $webOverList) { if ($seenRoots.Add($r)) { $webRootsAll.Add($r) } }
 } else {
     foreach ($r in $appHostInfo.WebRoots) { if ($seenRoots.Add($r)) { $webRootsAll.Add($r) } }
+    # Add standard built-in IIS/RDWeb/Windows Server webroot locations as a safety fallback.
     foreach ($defRoot in @(
         (Join-Path $env:SystemDrive 'inetpub\wwwroot'),
         (Join-Path $env:SystemRoot 'Web\RDWeb\Pages'),
@@ -1074,5 +1310,6 @@ if ($webOverList.Count -gt 0) {
     }
     foreach ($r in $extraWebRootsList) { if ($seenRoots.Add($r)) { $webRootsAll.Add($r) } }
 }
+# Step 3: Execute Check 08 and emit checklist/JSON output.
 $out = Invoke-Check08MachineKeyAndPostEx -SinceUtc $sinceUtc -AppHostInfo $appHostInfo -WebRoots $webRootsAll.ToArray() -PriorExploitEvidence:$PriorExploitEvidence -SkipTasks:$SkipScheduledTasks
 Write-ChecklistOutput -Result $out.Result -ScriptTitle 'NemesIIS Check 08: MachineKey Exposure, w3wp Descendants, BYOVD & Persistence' -SinceUtc $sinceUtc -JsonOutPath $JsonOutPath -QuietBanner:$QuietBanner

@@ -1,23 +1,153 @@
 <#
 .SYNOPSIS
-    Read-only IIS W3C and HTTPERR log analyzer for NemesIIS traversal, desync, and IIS2Bleed.
+    Read-only IIS W3C and HTTPERR log analyzer for NemesIIS (CVE-2026-142748), IIS Path/Query
+    Desync (CVE-2026-105519), and IIS2Bleed (CVE-2026-145705).
 
 .DESCRIPTION
-    Standalone Windows PowerShell 5.1+ script safe for Microsoft Defender Live Response and
-    CrowdStrike Falcon RTR. Discovers active IIS site log paths from applicationHost.config
-    (no WebAdministration module needed), reads locked active logs via FileShare.ReadWrite,
-    and hunts for:
-      - Path traversal variants (../, double-encoded, IIS %uXXXX Unicode, CP1252 mojibake)
-      - Cookieless /(X(/ and http.sys-stripped NemesIIS exploit paths
-      - CVE-2026-105519 path/query desync and IIS2Bleed (404 -> 206 range probe) indicators
-      - HTTPERR http.sys 400 BadRequest/URL rejections that bypass W3C logs
-      - Tampered <httpLogging dontLog="true"/> or disabled site logging blind spots
-      - Separates known benign/internet scanner IPs from confirmed exploitation signals
+    Standalone Windows PowerShell 5.1+ triage script built for Incident Response, Microsoft Defender
+    for Endpoint Live Response, and CrowdStrike Falcon RTR. It automatically discovers active IIS
+    W3C site log folders from applicationHost.config (no WebAdministration module needed), locates
+    HTTP.sys error logs (HTTPERR), opens active locked logs safely using FileShare.ReadWrite, and
+    hunts for HTTP-layer exploitation and recon signatures while filtering out benign traffic and
+    shared cloud scanner noise.
+
+    VULNERABILITIES & ATTACK STAGES CHECKED
+      - NemesIIS (CVE-2026-142748): PathInfo traversal to WinSxS aspnet_webadmin default.aspx or
+        alternate external .aspx carriers (including double-encoding, IIS %uXXXX Unicode escapes,
+        and CP1252 mojibake from logInUTF8=false), SharePoint /_layouts/15/ CSharpCodeProvider
+        breakouts, VB CodeDom breakout syntax (Shared Sub New, #ExternalSource, #If P=0, smart-
+        quote/Unicode line-separator bypasses), post-patch header/loader probes, and known
+        NemesIIS webshell/output artifact paths and PoC User-Agents.
+      - IIS Path/Query Desync (CVE-2026-105519): Cookieless /(X(/ paths paired with traversal and
+        ASP.NET/Exchange targets, unusual POSTs to /a.aspx or /EWS/(X(/, and http.sys-stripped
+        desync artifacts surviving in W3C cs-uri-stem/cs-uri-query (e.g., stale /?, .config.js,
+        backslash traversal).
+      - IIS2Bleed (CVE-2026-145705): Explicit iis2bleed-audit User-Agents, HTTP 206 responses with
+        sc-win32-status=998, and behavioral correlation of an 8.3 shortname 404 probe (WEB~1.CON)
+        followed within 5 minutes by a targeted 206 Partial Content response on the same site + IP.
+      - Log Tampering & Blind Spots: Detects <httpLogging dontLog="true" />, disabled site logging
+        in applicationHost.config, and disabled HTTPERR logging (EnableErrorLogging=0) in registry.
+
+    WHAT THIS SCRIPT DOES (STEP BY STEP)
+      1. Validates -SinceDate (UTC) and parses applicationHost.config via raw XML to discover
+         all configured IIS site W3C log folders and flag disabled logging / dontLog="true".
+      2. Queries HKLM\SYSTEM\CurrentControlSet\Services\HTTP\Parameters to determine whether
+         HTTPERR logging is enabled, its directory, and its file truncation size.
+      3. Enumerates .log files across all W3C and HTTPERR folders whose LastWriteTimeUtc >=
+         -SinceDate, deduplicates them newest-first, and bounds the scan by -MaxLogFiles,
+         -MaxLogBytesPerFileMB, and -MaxRuntimeSeconds.
+      4. Streams each log line via FileShare.ReadWrite, parsing W3C #Fields headers dynamically
+         (plus both 12-13 column and 7-column headerless HTTPERR formats).
+      5. Runs a fast pre-filter regex to skip millions of clean static hits before applying
+         non-throwing URL decoding (%XX + %uXXXX) and CP1252-to-UTF-8 mojibake reconstruction.
+      6. Classifies hits into:
+           - Tier 1 NemesIIS (Positive on HTTP 200 or 500; Probable on 404/other status codes)
+           - Tier 2 CVE-2026-105519 Desync & IIS2Bleed (Probable)
+           - HTTPERR 400 pre-IIS blocks (Clear informational note, since http.sys rejected them)
+           - Historical scanner IP hits without exploit URI markers (Clear informational note only)
+      7. Correlates per-site + per-IP IIS2Bleed 404 shortname -> 206 Partial Content pairs within
+         a 5-minute window (excluding benign video/archive media fetches).
+      8. Reports final Status and Coverage (Explicitly noting HTTPERR cannot see ?-smuggled
+         traversal because HTTPERR logs cs-uri without cs-uri-query).
+
+    EXACT LOCATIONS & APIS READ
+      - Registry (read-only):
+          HKLM\SYSTEM\CurrentControlSet\Services\HTTP\Parameters
+            (EnableErrorLogging, ErrorLoggingDir, ErrorLogFileTruncateSize)
+      - Files (read-only, FileShare.ReadWrite):
+          %SystemRoot%\System32\inetsrv\Config\applicationHost.config
+          Discovered IIS W3C log directories + %SystemDrive%\inetpub\logs\LogFiles\*\*.log
+          HTTPERR directory (default %SystemRoot%\System32\LogFiles\HTTPERR\*.log)
+
+    SAFETY, READ-ONLY GUARANTEE & EDR/AV NOTES
+      - Strictly read-only: makes ZERO changes to IIS logs, configs, registry, or services.
+        The ONLY optional disk write is a JSON report if -JsonOutPath is explicitly passed.
+      - Zero outbound network calls and zero DNS queries.
+      - Zero binary execution (never launches external executables).
+      - Zero access to HKLM\SECURITY, SAM, lsass.exe, or credential stores.
+      - Uses FileShare.ReadWrite so active IIS logs currently being written by HTTP.sys/W3SVC
+        are read cleanly without sharing violations or interrupting production web logging.
+      - Uses custom non-throwing URL decoding instead of [Uri]::UnescapeDataString() so malformed
+        attacker percent-encodings never crash the log parser.
+
+    RATING GUIDE (WHAT THE VERDICT MEANS)
+      - Clear    : No NemesIIS, CVE-2026-105519 desync, or IIS2Bleed hits were observed in
+                   scanned logs. Pre-IIS HTTPERR 400 rejections and uncorroborated historical
+                   scanner IPs are noted here as informational context only.
+                   Note: HTTPERR does NOT log query strings (cs-uri-query), and missing/rotated/
+                   disabled logs do not prove absence of compromise.
+      - Probable : Tier-1 NemesIIS probe that did not return 200/500 (e.g., 404), OR Tier-2
+                   CVE-2026-105519 path/query desync artifact, OR IIS2Bleed 404->206 / Win32 998
+                   signal.
+                   Next step: Inspect the exact log lines, verify patch/reboot state (Check 01),
+                   and correlate with Event Logs (Check 02), Temp/Webroots (Checks 05/07), and
+                   Temporary ASP.NET Files .compiled artifacts (Check 06).
+      - Positive : High-confidence Tier-1 NemesIIS exploit hit that returned HTTP 200 OR HTTP 500.
+                   CRITICAL: HTTP 500 does NOT mean the NemesIIS exploit failed! Attackers' VB
+                   Shared Sub New payload executes during compilation BEFORE ASP.NET throws a 500
+                   PathInfo error.
+                   Next step: Isolate the host immediately and dump w3wp.exe memory BEFORE
+                   recycling AppPools or rebooting.
+      - Anti-FP  : Never alerts on scanner IPs alone (prevents cloud/Cloudflare WARP FPs);
+                   excludes benign /(S(...))/ cookieless sessions, benign WebResource.axd, benign
+                   GET /app/?, normal DOMAIN\user query strings, and benign media 206 range requests.
+
+.PARAMETER SinceDate
+    ISO-8601 UTC cutoff timestamp; only .log files with LastWriteTimeUtc >= -SinceDate are opened.
+    Default: '2026-12-08T00:00:00Z'. Move earlier if hunting pre-disclosure recon.
+
+.PARAMETER AdditionalLogDirs
+    Optional extra IIS W3C log directories (array or comma-separated string for Live Response / RTR)
+    to scan in addition to those discovered from applicationHost.config and C:\inetpub\logs\LogFiles.
+    Default: none.
+
+.PARAMETER MaxLogFiles
+    Maximum number of newest .log files to scan per set (W3C and HTTPERR). Default: 200. Increase
+    on high-volume multi-site servers if Coverage reports Partial due to file cap.
+
+.PARAMETER MaxLogBytesPerFileMB
+    Maximum megabytes read per individual log file before capping. Default: 100 (MB). Increase if
+    single daily W3C logs exceed 100 MB and you have time in -MaxRuntimeSeconds.
+
+.PARAMETER JsonOutPath
+    Optional file path where a structured JSON copy of the check result will be written (UTF-8
+    without BOM). Default: none (stdout only).
+
+.PARAMETER MaxRuntimeSeconds
+    Soft runtime budget in seconds (enforced minimum of 30s). Default: 180. Increase on servers
+    with gigabytes of W3C logs.
+
+.PARAMETER QuietBanner
+    Switch to omit the header banner (Host/Elevation/RunUtc/SinceUtc). Default: off.
+
+.PARAMETER OverrideIisLogDirs
+    Optional override list (array or comma-separated string) of W3C log directories to scan instead
+    of auto-discovering live IIS log directories. Default: none. Useful for offline evidence review.
+
+.PARAMETER OverrideHttpErrDir
+    Optional override path to an HTTPERR log directory instead of reading the registry/default
+    %SystemRoot%\System32\LogFiles\HTTPERR folder. Default: none.
+
+.PARAMETER OverrideApplicationHostConfig
+    Optional path to an alternate applicationHost.config file. Default: none.
 
 .EXAMPLE
+    # Local PowerShell (standard live triage from Dec 8, 2026 onward):
     .\Check-IISLogs.ps1 -SinceDate 2026-12-08T00:00:00Z
+
 .EXAMPLE
-    .\Check-IISLogs.ps1 -AdditionalLogDirs "D:\IISLogs\W3SVC1" -MaxLogFiles 100
+    # Local PowerShell with custom log volume, higher file cap, and JSON export:
+    .\Check-IISLogs.ps1 -AdditionalLogDirs "D:\IISLogs\W3SVC1" -MaxLogFiles 100 -JsonOutPath C:\ProgramData\NemesIIS\check03.json
+
+.EXAMPLE
+    # Microsoft Defender for Endpoint Live Response:
+    run Check-IISLogs.ps1
+    run Check-IISLogs.ps1 -parameters "-SinceDate '2026-12-08T00:00:00Z' -AdditionalLogDirs 'D:\IISLogs\W3SVC1' -MaxRuntimeSeconds 240"
+
+.EXAMPLE
+    # CrowdStrike Falcon Real Time Response (RTR):
+    runscript -CloudFile="Check-IISLogs" -CommandLine="-SinceDate '2026-12-08T00:00:00Z'"
+    runscript -CloudFile="Check-IISLogs" -CommandLine="-AdditionalLogDirs 'D:\IISLogs\W3SVC1' -JsonOutPath 'C:\ProgramData\NemesIIS\check03.json'"
 #>
 [CmdletBinding()]
 param(
@@ -38,6 +168,7 @@ param(
 # suppresses CLIXML progress noise in headless RTR/LR terminals.
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
+# Track total execution time and enforce a floor of 30 seconds on the runtime budget
 $script:Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:MaxRuntime = [Math]::Max(30, $MaxRuntimeSeconds)
 
@@ -47,6 +178,7 @@ function Test-BudgetExceeded {
         Checks whether the script has reached its soft runtime budget (leaving a small
         margin to print OverallVerdict and RecommendedAction cleanly).
     #>
+    # Reserve 5 seconds before MaxRuntime so final verdict and JSON export complete cleanly
     return ($script:Stopwatch.Elapsed.TotalSeconds -ge ($script:MaxRuntime - 5))
 }
 
@@ -57,9 +189,11 @@ function Resolve-CommaSeparatedList {
         containing commas (e.g., "C:\web1,D:\web2") split cleanly into trimmed unique paths.
     #>
     param([string[]]$InputValues)
+    # Preserve insertion order while deduplicating paths case-insensitively
     $list = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($null -eq $InputValues) { return @() }
+    # Split comma-delimited RTR/LR strings, strip quotes/whitespace, and expand %ENV% variables
     foreach ($item in $InputValues) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
         foreach ($part in ($item -split ',')) {
@@ -84,6 +218,7 @@ function ConvertTo-UtcDateTime {
     param([string]$DateString)
     if ([string]::IsNullOrWhiteSpace($DateString)) { return $null }
     $parsed = [datetime]::MinValue
+    # AssumeUniversal + AdjustToUniversal guarantees consistent UTC parsing across server locales
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
     if ([datetime]::TryParse($DateString.Trim(), [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) {
         return $parsed.ToUniversalTime()
@@ -104,14 +239,17 @@ function Read-TextFileShared {
     $fs = $null
     $sr = $null
     try {
+        # Skip missing or oversized files before reading into memory
         $fi = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
         if ($null -eq $fi -or $fi.Length -gt $MaxBytes) { return $null }
+        # Why FileShare.ReadWrite: IIS holds active write locks on applicationHost.config and live logs
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
         return $sr.ReadToEnd()
     } catch {
         return $null
     } finally {
+        # Always release file handles immediately so we never block IIS config/log writes
         if ($null -ne $sr) { try { $sr.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -128,12 +266,13 @@ function Invoke-SafeUrlDecode {
     param([string]$InputText)
     if ([string]::IsNullOrEmpty($InputText)) { return '' }
     $work = $InputText
-    # Decode IIS %uXXXX sequences safely first
+    # Step 1: Decode IIS-specific %uXXXX Unicode escapes first (e.g., %u002e -> '.', %u2028 -> line separator)
     $work = [System.Text.RegularExpressions.Regex]::Replace(
         $work,
         '%u([0-9a-fA-F]{4})',
         {
             param($m)
+            # Convert 4-hex-digit code unit to a UTF-16 char; keep original token on malformed input
             try {
                 $cp = [Convert]::ToInt32($m.Groups[1].Value, 16)
                 return [char]$cp
@@ -142,12 +281,14 @@ function Invoke-SafeUrlDecode {
             }
         }
     )
-    # Decode contiguous %XX UTF-8 byte runs safely without throwing on invalid sequences
+    # Step 2: Decode contiguous %XX percent-encoded UTF-8 byte runs without throwing on malformed bytes.
+    # Why contiguous runs: multi-byte UTF-8 sequences (like %e2%80%a8 for U+2028) must be converted as one byte array.
     $work = [System.Text.RegularExpressions.Regex]::Replace(
         $work,
         '(?:%[0-9a-fA-F]{2})+',
         {
             param($m)
+            # Parse each %XX pair in the run into raw bytes, then decode as UTF-8
             $hexMatches = [System.Text.RegularExpressions.Regex]::Matches($m.Value, '%([0-9a-fA-F]{2})')
             $bytes = New-Object byte[] $hexMatches.Count
             for ($i = 0; $i -lt $hexMatches.Count; $i++) {
@@ -173,9 +314,11 @@ function ConvertFrom-Cp1252MojibakeView {
     param([string]$InputText)
     if ([string]::IsNullOrEmpty($InputText)) { return '' }
     try {
+        # Why: PowerShell 7+ (.NET Core) does not expose legacy code page 1252 until CodePagesEncodingProvider is registered
         if ($PSVersionTable.PSVersion.Major -ge 6) {
             try { [System.Text.Encoding]::RegisterProvider([System.Text.CodePagesEncodingProvider]::Instance) } catch {}
         }
+        # Re-encode the string back to raw CP1252 bytes and interpret those bytes as UTF-8 to recover U+201C/U+2028/etc.
         $cp1252 = [System.Text.Encoding]::GetEncoding(1252)
         $rawBytes = $cp1252.GetBytes($InputText)
         return [System.Text.Encoding]::UTF8.GetString($rawBytes)
@@ -201,6 +344,7 @@ function Get-SafeChildItems {
     if ([string]::IsNullOrWhiteSpace($RootPath) -or -not (Test-Path -LiteralPath $RootPath -ErrorAction SilentlyContinue)) {
         return $results
     }
+    # Use an explicit stack (iterative DFS) with depth limit to avoid recursion overflow and allow clean budget exits
     $stack = New-Object 'System.Collections.Generic.Stack[object]'
     $stack.Push([PSCustomObject]@{ Path = $RootPath; Depth = 0 })
 
@@ -209,10 +353,11 @@ function Get-SafeChildItems {
         $curr = $stack.Pop()
         try {
             $dirInfo = New-Object System.IO.DirectoryInfo($curr.Path)
-            # Skip reparse junctions that loop
+            # Why skip child reparse points: junctions/symlinks can create infinite directory loops
             if (($dirInfo.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and $curr.Depth -gt 0) {
                 continue
             }
+            # Collect files matching requested extensions (case-insensitive)
             foreach ($file in $dirInfo.GetFiles()) {
                 if ($null -eq $IncludeExtensions -or $IncludeExtensions.Count -eq 0) {
                     $results.Add($file)
@@ -225,12 +370,14 @@ function Get-SafeChildItems {
                     }
                 }
             }
+            # Enqueue child directories until MaxDepth is reached
             if ($curr.Depth -lt $MaxDepth) {
                 foreach ($sub in $dirInfo.GetDirectories()) {
                     $stack.Push([PSCustomObject]@{ Path = $sub.FullName; Depth = ($curr.Depth + 1) })
                 }
             }
         } catch [System.UnauthorizedAccessException] {
+            # Flag AccessDenied so caller degrades Coverage to Partial/AccessDenied rather than reporting Verified
             if ($null -ne $AccessDeniedFlag) { $AccessDeniedFlag.Value = $true }
         } catch {
             # Ignore transient missing/locked subdirectories cleanly
@@ -247,11 +394,13 @@ function Get-IisApplicationHostInfo {
         to extract physical webroots, site log directories, and global log defaults.
     #>
     param([string]$ConfigOverride)
+    # Resolve either the caller-supplied override config or the standard IIS master config path
     $cfgPath = if (-not [string]::IsNullOrWhiteSpace($ConfigOverride)) {
         $ConfigOverride
     } else {
         Join-Path $env:SystemRoot 'System32\inetsrv\Config\applicationHost.config'
     }
+    # Initialize structured summary object returned to the check function
     $info = [PSCustomObject]@{
         ConfigPath           = $cfgPath
         Exists               = $false
@@ -263,19 +412,23 @@ function Get-IisApplicationHostInfo {
         DontLogConfigured    = $false
         SharedPoolIdentities = New-Object 'System.Collections.Generic.List[string]'
     }
+    # Return early if IIS is not installed on this host
     if (-not (Test-Path -LiteralPath $cfgPath -ErrorAction SilentlyContinue)) {
         return $info
     }
     $info.Exists = $true
+    # Read up to 15 MB with shared access; $null on an existing file signals AccessDenied
     $raw = Read-TextFileShared -Path $cfgPath -MaxBytes 15728640
     if ($null -eq $raw) {
         $info.AccessDenied = $true
         return $info
     }
     try {
+        # Parse raw XML and inspect global <siteDefaults><logFile> settings first
         [xml]$xml = $raw
         $defaultLogDir = $null
         $siteDefaultsNode = $xml.SelectSingleNode('/configuration/system.applicationHost/sites/siteDefaults/logFile')
+        # Record global logging-disabled state and default IIS log root directory if configured
         if ($null -ne $siteDefaultsNode) {
             if ($siteDefaultsNode.HasAttribute('enabled') -and $siteDefaultsNode.GetAttribute('enabled') -ieq 'false') {
                 $info.LoggingDisabledSites.Add('siteDefaults')
@@ -288,7 +441,7 @@ function Get-IisApplicationHostInfo {
             }
         }
 
-        # Check <httpLogging dontLog="true" /> anywhere in applicationHost.config
+        # Check <httpLogging dontLog="true" /> anywhere in applicationHost.config (detects log-suppression blind spots)
         $dontLogNodes = $xml.SelectNodes('//httpLogging[@dontLog]')
         foreach ($dl in $dontLogNodes) {
             if ($dl.GetAttribute('dontLog') -ieq 'true') {
@@ -296,13 +449,14 @@ function Get-IisApplicationHostInfo {
             }
         }
 
-        # Enumerate Application Pool identities to detect shared HKCU\AutoGenKeyV4 risk
+        # Enumerate Application Pool identities to detect shared HKCU\AutoGenKeyV4 risk across pools
         $identityCounts = @{}
         $pools = $xml.SelectNodes('/configuration/system.applicationHost/applicationPools/add')
         foreach ($pool in $pools) {
             $pm = $pool.SelectSingleNode('processModel')
             $idType = if ($null -ne $pm -and $pm.HasAttribute('identityType')) { $pm.GetAttribute('identityType') } else { 'ApplicationPoolIdentity' }
             $userName = if ($null -ne $pm -and $pm.HasAttribute('userName')) { $pm.GetAttribute('userName') } else { '' }
+            # Only SpecificUser or shared built-in service accounts share an HKCU key hive across pools
             $effId = if ($idType -ieq 'SpecificUser' -and -not [string]::IsNullOrWhiteSpace($userName)) {
                 "SpecificUser:$userName"
             } elseif ($idType -in @('NetworkService', 'LocalService', 'LocalSystem')) {
@@ -315,12 +469,14 @@ function Get-IisApplicationHostInfo {
                 $identityCounts[$effId]++
             }
         }
+        # Record identities shared by two or more Application Pools
         foreach ($kv in $identityCounts.GetEnumerator()) {
             if ($kv.Value -gt 1) {
                 $info.SharedPoolIdentities.Add("$($kv.Key) ($($kv.Value) pools)")
             }
         }
 
+        # Walk every configured IIS <site> to collect per-site W3SVC<id> log directories, disabled-logging flags, and webroots
         $sites = $xml.SelectNodes('/configuration/system.applicationHost/sites/site')
         if ($null -ne $sites) {
             $info.SiteCount = $sites.Count
@@ -328,10 +484,12 @@ function Get-IisApplicationHostInfo {
                 $siteName = $site.GetAttribute('name')
                 $siteId = $site.GetAttribute('id')
                 $siteLog = $site.SelectSingleNode('logFile')
+                # Check per-site logging status and resolve either custom log directory or inherited default W3SVC<id> path
                 if ($null -ne $siteLog) {
                     if ($siteLog.HasAttribute('enabled') -and $siteLog.GetAttribute('enabled') -ieq 'false') {
                         $info.LoggingDisabledSites.Add($siteName)
                     }
+                    # Add both the configured base log directory and the per-site W3SVC<id> subfolder
                     if ($siteLog.HasAttribute('directory')) {
                         $dir = [Environment]::ExpandEnvironmentVariables($siteLog.GetAttribute('directory'))
                         if (-not [string]::IsNullOrWhiteSpace($dir)) {
@@ -345,6 +503,7 @@ function Get-IisApplicationHostInfo {
                     $info.LogDirs.Add((Join-Path $defaultLogDir "W3SVC$siteId"))
                 }
 
+                # Collect virtualDirectory physicalPath values for suite parity
                 $vdirs = $site.SelectNodes('.//virtualDirectory[@physicalPath]')
                 foreach ($vd in $vdirs) {
                     $pp = [Environment]::ExpandEnvironmentVariables($vd.GetAttribute('physicalPath'))
@@ -376,6 +535,7 @@ function New-CheckResult {
         [string]$Meaning,
         [object[]]$EvidenceItems = @()
     )
+    # Return a uniform PSCustomObject schema consumed by Write-ChecklistOutput and JSON exporters
     return [PSCustomObject]@{
         CheckId       = $CheckId
         Title         = $Title
@@ -404,6 +564,7 @@ function Write-ChecklistOutput {
         [int]$MaxEvidenceLines = 8
     )
 
+    # Identify caller privilege level (SYSTEM, Admin, or Limited) for operational triage context
     $elevation = 'Limited'
     try {
         $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -411,6 +572,7 @@ function Write-ChecklistOutput {
         elseif ((New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $elevation = 'Admin' }
     } catch {}
 
+    # Print standard run banner unless suppressed via -QuietBanner
     if (-not $QuietBanner) {
         Write-Output '========================================================================'
         Write-Output $ScriptTitle
@@ -421,11 +583,13 @@ function Write-ChecklistOutput {
         Write-Output '========================================================================'
     }
 
+    # Cap console Why output at 450 characters so Live Response / Falcon RTR output stays concise
     $whyOut = if ($Result.Why.Length -gt 450) { $Result.Why.Substring(0, 447) + '...' } else { $Result.Why }
     Write-Output "[$($Result.Status)] $($Result.CheckId) (Coverage: $($Result.Coverage))"
     Write-Output "  Why    : $whyOut"
     Write-Output "  Meaning: $($Result.Meaning)"
 
+    # On non-Clear verdicts, print up to MaxEvidenceLines non-benign evidence summaries
     if ($Result.Status -ne 'Clear' -and $null -ne $Result.EvidenceItems -and $Result.EvidenceItems.Count -gt 0) {
         $interesting = @($Result.EvidenceItems | Where-Object {
             ($null -eq $_.Classification -or $_.Classification -ne 'Benign') -and
@@ -436,6 +600,7 @@ function Write-ChecklistOutput {
             $shown = 0
             foreach ($ev in $interesting) {
                 if ($shown -ge $MaxEvidenceLines) { break }
+                # Flatten each evidence object's non-empty fields into "Name=Value | ..."
                 $parts = New-Object 'System.Collections.Generic.List[string]'
                 foreach ($prop in $ev.PSObject.Properties) {
                     $v = [string]$prop.Value
@@ -451,12 +616,14 @@ function Write-ChecklistOutput {
 
     Write-Output "ElapsedSeconds: $([Math]::Round($script:Stopwatch.Elapsed.TotalSeconds, 2))"
 
+    # Optional structured JSON export (only writes to disk when -JsonOutPath is explicitly supplied)
     if (-not [string]::IsNullOrWhiteSpace($JsonOutPath)) {
         try {
             $parentDir = Split-Path -Parent $JsonOutPath
             if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir -ErrorAction SilentlyContinue)) {
                 New-Item -ItemType Directory -Path $parentDir -Force -ErrorAction Stop | Out-Null
             }
+            # Assemble structured JSON payload with host metadata and full check evidence
             $payload = [PSCustomObject]@{
                 Hostname  = $env:COMPUTERNAME
                 RunUtc    = (Get-Date).ToUniversalTime().ToString('o')
@@ -464,6 +631,7 @@ function Write-ChecklistOutput {
                 Elevation = $elevation
                 Check     = $Result
             }
+            # Write UTF-8 without BOM for clean ingestion by SIEM, SOAR, Python, and jq
             $jsonText = $payload | ConvertTo-Json -Depth 6
             [System.IO.File]::WriteAllText($JsonOutPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
             Write-Output "JsonReportWritten: $JsonOutPath"
@@ -473,7 +641,11 @@ function Write-ChecklistOutput {
     }
 }
 
-# on IP alone without exploit URI or host corroboration, to prevent cloud-IP / Cloudflare WARP false positives)
+# Static Threat-Intel List (56 IPs): Historical NemesIIS internet scanner & attacker source IPs
+# aggregated from Link 10, Link 12, PrevidianCyber, and Wave 1/2 reporting (including shared
+# Cloudflare WARP egress IP 104.28.248.88).
+# Why informational-only: NEVER rate Probable or Positive on IP alone without exploit URI or
+# host corroboration, because cloud VPS and shared proxy IPs cause severe false positives.
 $script:ScannerIpSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($ip in @(
     '195.187.53.122', '202.79.161.61', '167.86.122.185', '70.34.254.219',
@@ -509,6 +681,7 @@ function Invoke-Check03IisAndHttpErrLogs {
         [int]$MaxFiles,
         [int]$MaxFileMB
     )
+    # Initialize tiered finding buckets: Tier 1 (NemesIIS Positive/Probable), Tier 2 (Desync/IIS2Bleed), HTTPERR 400s, and scanner IPs
     $evidence = New-Object 'System.Collections.Generic.List[object]'
     $tier1Positives = New-Object 'System.Collections.Generic.List[string]'
     $tier1Probables = New-Object 'System.Collections.Generic.List[string]'
@@ -516,7 +689,7 @@ function Invoke-Check03IisAndHttpErrLogs {
     $httpErrBlocked = New-Object 'System.Collections.Generic.List[string]'
     $scannerIpHits = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
-    # Discover W3C log directories
+    # Step 1: Discover W3C log directories (either caller overrides OR applicationHost.config + default C:\inetpub\logs\LogFiles + extras)
     $iisDirs = New-Object 'System.Collections.Generic.List[string]'
     $seenDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($LogDirOverrides.Count -gt 0) {
@@ -524,9 +697,11 @@ function Invoke-Check03IisAndHttpErrLogs {
             if ($seenDirs.Add($d)) { $iisDirs.Add($d) }
         }
     } else {
+        # Start with log directories declared in applicationHost.config
         foreach ($d in $AppHostInfo.LogDirs) {
             if ($seenDirs.Add($d)) { $iisDirs.Add($d) }
         }
+        # Also include standard C:\inetpub\logs\LogFiles and its per-site subdirectories plus caller -AdditionalLogDirs
         $defaultW3cRoot = Join-Path $env:SystemDrive 'inetpub\logs\LogFiles'
         if (Test-Path -LiteralPath $defaultW3cRoot -ErrorAction SilentlyContinue) {
             if ($seenDirs.Add($defaultW3cRoot)) { $iisDirs.Add($defaultW3cRoot) }
@@ -539,25 +714,29 @@ function Invoke-Check03IisAndHttpErrLogs {
         }
     }
 
-    # Inspect HTTP.sys Error Logging registry parameters (EnableErrorLogging, ErrorLoggingDir, ErrorLogFileTruncateSize)
+    # Step 2: Inspect HTTP.sys Error Logging registry parameters (EnableErrorLogging, ErrorLoggingDir, ErrorLogFileTruncateSize).
+    # Why: Disabled HTTPERR logging or tiny truncate caps create blind spots for pre-IIS 400 rejections.
     $httpErrEnabled = $true
     $httpErrTruncateBytes = 1048576
     $regHttpErrDir = $null
     try {
         $httpParams = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\HTTP\Parameters' -ErrorAction SilentlyContinue
         if ($null -ne $httpParams) {
+            # EnableErrorLogging=0 explicitly disables HTTPERR capture at the kernel driver level
             if ($null -ne $httpParams.EnableErrorLogging -and [int]$httpParams.EnableErrorLogging -eq 0) {
                 $httpErrEnabled = $false
             }
             if (-not [string]::IsNullOrWhiteSpace([string]$httpParams.ErrorLoggingDir)) {
                 $regHttpErrDir = [Environment]::ExpandEnvironmentVariables([string]$httpParams.ErrorLoggingDir)
             }
+            # Track the configured truncation size (default 1 MB) for the coverage gap summary
             if ($null -ne $httpParams.ErrorLogFileTruncateSize) {
                 $httpErrTruncateBytes = [int64]$httpParams.ErrorLogFileTruncateSize
             }
         }
     } catch {}
 
+    # Resolve the active HTTPERR folder: explicit override > registry ErrorLoggingDir > default System32\LogFiles\HTTPERR
     $httpErrDir = if (-not [string]::IsNullOrWhiteSpace($HttpErrOverride)) {
         $HttpErrOverride
     } elseif (-not [string]::IsNullOrWhiteSpace($regHttpErrDir)) {
@@ -566,7 +745,7 @@ function Invoke-Check03IisAndHttpErrLogs {
         Join-Path $env:SystemRoot 'System32\LogFiles\HTTPERR'
     }
 
-    # Gather log files filtered by LastWriteTimeUtc >= SinceUtc BEFORE opening them
+    # Step 3: Enumerate W3C and HTTPERR .log files, filtering by LastWriteTimeUtc >= SinceUtc BEFORE opening any file
     $w3cFiles = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
     $httpErrFiles = New-Object 'System.Collections.Generic.List[System.IO.FileInfo]'
     $anyW3cDirExists = $false
@@ -590,7 +769,7 @@ function Invoke-Check03IisAndHttpErrLogs {
         }
     }
 
-    # Deduplicate files by FullName and cap at MaxFiles
+    # Deduplicate files by FullName (newest first) and cap each set at MaxFiles so huge log archives stay within budget
     $uniqueW3c = $w3cFiles | Sort-Object LastWriteTimeUtc -Descending | Group-Object FullName | ForEach-Object { $_.Group[0] } | Select-Object -First $MaxFiles
     $uniqueHttpErr = $httpErrFiles | Sort-Object LastWriteTimeUtc -Descending | Group-Object FullName | ForEach-Object { $_.Group[0] } | Select-Object -First $MaxFiles
 
@@ -599,14 +778,16 @@ function Invoke-Check03IisAndHttpErrLogs {
     $filesScanned = 0
     $capped = ($w3cFiles.Count -gt $MaxFiles -or $httpErrFiles.Count -gt $MaxFiles)
 
-    # Track IIS2Bleed 8.3 shortname 404 events per c-ip to correlate 206 within 5 minutes
+    # Track IIS2Bleed 8.3 shortname 404 events and 206 Partial Content hits per site+clientIP for 5-minute correlation
     $shortname404ByIp = @{}
     $partial206ByIp = @{}
 
-    # Fast pre-filter token regex avoids decoding millions of completely clean static requests (construct reflection token dynamically to prevent 4104 self-trigger)
+    # Step 4: Compile fast pre-filter and scanner-IP regexes.
+    # Why pre-filter: avoids running expensive URL/CP1252 decoding on millions of clean static GET requests.
+    # Why split token: constructs the .NET autogen-key reflection field dynamically so Script Block Logging (4104) never self-triggers.
     $sAgToken = 's_autogen' + 'keys'
     $fastPrefilterRegex = '(?i)(winsxs|aspnet_webadmin|asp\.netwebadminfiles|services\.wssecurity/x509cert|/_layouts/15/|csharpcodeprovider|compileassemblyfromsource|shared[\+\s]+sub[\+\s]+new|externalsource|httpcontext\.current|x-trace-id|math\.pow\(|addheader|x-vultriggered|x-yk|x-xprkpd|x-jbwhir|x-atouxl|x-nmsx|x-instance-id|downloaddata|downloadstring|assembly\.load|binaryread|' + $sAgToken + '|\.\.\?[/\\]|\\\.\.[/\\]|\.\.(?:%20|\+)\s*|%2e%2e|%5c%2e%2e|%e2%80%9|%e2%80%a8|%ef%bc%82|%ef%bc%8c|%ef%bc%89|%u0085|%u2028|%u2029|/\.\.\./|\(x\(|webresource\.axd|a\.aspx|defauit\.aspx|default_jsbg\.ashx|vnrr0x\.aspx|core_v\d+\.aspx|default_kohb\.ashx|inject_memshell\.aspx|xmllite-installer|#if[\+\s]+p=0|#endif|#line|nms_scheme_|o_[a-z0-9]{6}\.txt|nemesiis|x-marker|web~1\.con|~[1-4][^/\s]*\.(con|aspx|config|asp|asax)|/ews/|%u00|iis2bleed-audit|iis-scan|chrome-\d+\||\.(config|cs|vb|asax|ashx|asmx|aspx|master|licx|resx|cshtml)\.js|\.js/|/\?|\\|\b998\b|\b206\b|\b404\b)'
-    # Single boundary-aware regex for Link 10/12 scanner IPs (avoids 33 .IndexOf calls per line and IP-substring collisions)
+    # Single boundary-aware regex for historical scanner IPs (avoids 56 .IndexOf calls per line and IP-substring collisions like 1.2.3.4 matching 11.2.3.40)
     $scannerIpRegex = '(?<![0-9.])(?:' + (($script:ScannerIpSet | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?![0-9.])'
 
     $allSets = @(
@@ -614,6 +795,7 @@ function Invoke-Check03IisAndHttpErrLogs {
         @{ Kind = 'HTTPERR'; Files = @($uniqueHttpErr) }
     )
 
+    # Step 5: Stream each W3C and HTTPERR log file line-by-line using FileShare.ReadWrite
     foreach ($set in $allSets) {
         foreach ($lf in $set.Files) {
             if (Test-BudgetExceeded) { $capped = $true; break }
@@ -622,16 +804,19 @@ function Invoke-Check03IisAndHttpErrLogs {
             $fs = $null
             $sr = $null
             try {
+                # Why FileShare.ReadWrite: IIS/HTTP.sys keep today's active log open for writing
                 $fs = [System.IO.File]::Open($lf.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
                 $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
                 $fieldIndex = @{}
                 $bytesReadApprox = 0L
 
                 while ($null -ne ($line = $sr.ReadLine())) {
+                    # Enforce per-file byte cap so multi-GB logs cannot exhaust the Live Response timeout
                     $bytesReadApprox += $line.Length + 2
                     if ($bytesReadApprox -gt $maxBytes) { $capped = $true; break }
                     if ([string]::IsNullOrWhiteSpace($line)) { continue }
 
+                    # Dynamically map column positions whenever a W3C #Fields: header appears (IIS logs can change columns mid-file)
                     if ($line.StartsWith('#Fields:')) {
                         $cols = $line.Substring(8).Trim() -split '\s+'
                         $fieldIndex = @{}
@@ -640,27 +825,30 @@ function Invoke-Check03IisAndHttpErrLogs {
                         }
                         continue
                     }
+                    # Skip other W3C/HTTPERR comment metadata lines (#Software, #Version, #Date)
                     if ($line.StartsWith('#')) { continue }
                     $linesScanned++
                     if (($linesScanned % 2000) -eq 0 -and (Test-BudgetExceeded)) { $capped = $true; break }
 
-                    # Check Link 10/12 scanner IP presence with strict IP boundaries (noted in Clear summary only)
+                    # Record historical scanner IP presence (informational Clear note only; never escalates verdict by itself)
                     if ($line -match $scannerIpRegex) {
                         [void]$scannerIpHits.Add($Matches[0])
                     }
 
-                    # Fast pre-filter before running URL/CP1252 decoding
+                    # Fast pre-filter: skip lines with zero exploit/desync/IIS2Bleed tokens before decoding
                     if ($line -notmatch $fastPrefilterRegex) { continue }
 
                     $parts = $line -split '\s+'
                     if ($parts.Count -lt 4) { continue }
 
+                    # Extract standard W3C columns using the active #Fields map (with positional fallbacks for date/time)
                     $dateStr = if ($fieldIndex.ContainsKey('date') -and $fieldIndex['date'] -lt $parts.Count) { $parts[$fieldIndex['date']] } else { $parts[0] }
                     $timeStr = if ($fieldIndex.ContainsKey('time') -and $fieldIndex['time'] -lt $parts.Count) { $parts[$fieldIndex['time']] } else { $parts[1] }
                     $cIp = if ($fieldIndex.ContainsKey('c-ip') -and $fieldIndex['c-ip'] -lt $parts.Count) { $parts[$fieldIndex['c-ip']] } else { '' }
                     $method = if ($fieldIndex.ContainsKey('cs-method') -and $fieldIndex['cs-method'] -lt $parts.Count) { $parts[$fieldIndex['cs-method']] } else { '' }
                     $stem = if ($fieldIndex.ContainsKey('cs-uri-stem') -and $fieldIndex['cs-uri-stem'] -lt $parts.Count) { $parts[$fieldIndex['cs-uri-stem']] } else { '' }
                     $query = if ($fieldIndex.ContainsKey('cs-uri-query') -and $fieldIndex['cs-uri-query'] -lt $parts.Count) { $parts[$fieldIndex['cs-uri-query']] } else { '' }
+                    # Extract status, Win32 status, headers, HTTPERR reason, and site identifier columns
                     $httpErrUri = if ($fieldIndex.ContainsKey('cs-uri') -and $fieldIndex['cs-uri'] -lt $parts.Count) { $parts[$fieldIndex['cs-uri']] } else { '' }
                     $statusStr = if ($fieldIndex.ContainsKey('sc-status') -and $fieldIndex['sc-status'] -lt $parts.Count) { $parts[$fieldIndex['sc-status']] } else { '' }
                     $win32Status = if ($fieldIndex.ContainsKey('sc-win32-status') -and $fieldIndex['sc-win32-status'] -lt $parts.Count) { $parts[$fieldIndex['sc-win32-status']] } else { '' }
@@ -669,7 +857,7 @@ function Invoke-Check03IisAndHttpErrLogs {
                     $reason = if ($fieldIndex.ContainsKey('s-reason') -and $fieldIndex['s-reason'] -lt $parts.Count) { $parts[$fieldIndex['s-reason']] } else { '' }
                     $siteName = if ($fieldIndex.ContainsKey('s-sitename') -and $fieldIndex['s-sitename'] -lt $parts.Count) { $parts[$fieldIndex['s-sitename']] } elseif ($fieldIndex.ContainsKey('s-siteid') -and $fieldIndex['s-siteid'] -lt $parts.Count) { $parts[$fieldIndex['s-siteid']] } else { 'DEFAULT' }
 
-                    # HTTPERR logs have no #Fields header; support both 12-13 col IIS/HTTPAPI format and 7-col format
+                    # HTTPERR logs omit #Fields when truncated or rotated; parse both 7-col and 12/13-col HTTPAPI layouts
                     if ($set.Kind -eq 'HTTPERR' -and [string]::IsNullOrEmpty($httpErrUri)) {
                         if ($parts.Count -ge 7 -and $parts[2] -like 'HTTP/*') {
                             $cIp = ''
@@ -687,6 +875,8 @@ function Invoke-Check03IisAndHttpErrLogs {
                         }
                     }
 
+                    # Build three URI views: raw, URL-decoded (%XX + %uXXXX), and CP1252-mojibake-reconstructed UTF-8.
+                    # Why 3 views: catches raw obfuscated requests, IIS Unicode escapes, AND logs written with logInUTF8=false.
                     $rawUri = if ($set.Kind -eq 'HTTPERR') {
                         $httpErrUri
                     } elseif ([string]::IsNullOrEmpty($query) -or $query -eq '-') {
@@ -699,19 +889,19 @@ function Invoke-Check03IisAndHttpErrLogs {
                     $mojibakeUri = ConvertFrom-Cp1252MojibakeView -InputText $decodedUri
                     $combinedViews = "$rawUri`n$decodedUri`n$mojibakeUri"
 
-                    # Track IIS2Bleed 404 shortname + 206 Partial Content correlation (5-min window)
+                    # Step 6: Record IIS2Bleed (CVE-2026-145705) 404 shortname + 206 Partial Content candidates for 5-min correlation
                     $reqUtc = [datetime]::MinValue
                     [datetime]::TryParse("$dateStr $timeStr", [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$reqUtc) | Out-Null
 
                     if ($set.Kind -eq 'W3C' -and -not [string]::IsNullOrWhiteSpace($cIp) -and $cIp -ne '-') {
                         $corrKey = "$siteName|$cIp"
-                        # IIS2Bleed (CVE-2026-145705): correlate explicit web.config 8.3 shortname 404 probes (WEB~1.CON / ~1.con)
-                        # with subsequent 206 Partial Content responses that show explicit Range/998/shortname-or-config evidence
-                        # (prevents NAT-IP false positives from benign 206 /logo.png or media range fetches without Range/998 signal).
+                        # Correlate explicit web.config 8.3 shortname 404 probes (WEB~1.CON / ~1.con) with subsequent 206 Partial Content
+                        # responses that carry Range/998/shortname-or-config evidence (excludes video/archive media to prevent NAT-IP FPs).
                         if ($statusStr -eq '404' -and $stem -match '(?i)/(web~[1-4]\.con|[^/]*~[1-4]\.con)$') {
                             if (-not $shortname404ByIp.ContainsKey($corrKey)) { $shortname404ByIp[$corrKey] = New-Object 'System.Collections.Generic.List[object]' }
                             if ($reqUtc -gt [datetime]::MinValue) { $shortname404ByIp[$corrKey].Add([PSCustomObject]@{ Time = $reqUtc; Stem = $stem }) }
                         } elseif ($statusStr -eq '206' -and $stem -notmatch '(?i)\.(mp4|m4v|mkv|avi|mov|wmv|flv|webm|mp3|wav|flac|ogg|iso|zip|7z|msi)$') {
+                            # Require Win32 998, explicit Range: bytes= header, or sensitive ASP.NET/shortname target on 206
                             $hasIis2Bleed206Marker = ($win32Status -eq '998') -or
                                 (-not [string]::IsNullOrWhiteSpace($rangeHdr) -and $rangeHdr -ne '-' -and $rangeHdr -match '(?i)bytes=') -or
                                 ($stem -match '(?i)(~[0-9]+\.|web\.config|\.asax|\.ashx|\.aspx)')
@@ -722,7 +912,8 @@ function Invoke-Check03IisAndHttpErrLogs {
                         }
                     }
 
-                    # HTTPERR 400 blocked probes: pre-IIS interception at http.sys (Clear for local exec, noted for IoC)
+                    # Step 7: Handle HTTPERR 400 blocked probes cleanly.
+                    # Why Clear-informational: http.sys rejected the malformed request BEFORE it reached IIS/ASP.NET, so it is not local execution.
                     if ($set.Kind -eq 'HTTPERR' -and $statusStr -eq '400' -and $combinedViews -match '(?i)(%u002e|%u20|winsxs|aspnet_webadmin|\.\.\?[/\\]|\\\.\.[/\\]|shared[+\s]+sub[+\s]+new)') {
                         if ($httpErrBlocked.Count -lt 10) {
                             $httpErrBlocked.Add("HTTPERR 400 ($reason) from $cIp`: $($rawUri.Substring(0, [Math]::Min(90, $rawUri.Length)))")
@@ -731,11 +922,15 @@ function Invoke-Check03IisAndHttpErrLogs {
                         continue
                     }
 
-                    # Anti-FP Exclusion: never flag WebResource.axd alone, /(S(...))/ alone, or ?next=.. benign query values
-                    # Tier 1 NemesIIS Markers (non-anchored to support absolute-form URIs, alternate external .aspx carriers, Exchange Auth Cert export, and post-patch X-Trace-Id/Math.Pow loaders)
+                    # Step 8: Evaluate Tier 1 NemesIIS (CVE-2026-142748) markers across all 3 decoded views.
+                    # Anti-FP rule: never flag WebResource.axd alone, /(S(...))/ alone, or benign ?next=.. query params.
+                    # Matches WinSxS/ASP.NETWebAdminFiles traversal, alternate external .aspx carriers, SharePoint /_layouts/15/ C# breakouts,
+                    # VB CodeDom breakout syntax (including Unicode smart-quote/U+2028/U+2029 bypasses and post-patch X-Trace-Id/Math.Pow probes),
+                    # and known NemesIIS webshell/output artifacts or PoC User-Agents.
                     $hasWinSxSTraversal = ($combinedViews -match '(?i)(winsxs|asp\.netwebadminfiles)' -and $combinedViews -match '(?i)(default\.aspx|aspnet_webadmin|asp\.netwebadminfiles|services\.wssecurity/x509cert)' -and $combinedViews -match '(/\.\.{3,}/|/\.\.\?[/\\]|\\\.\.[/\\]|\.\.[+\s]+|%2e%2e|%5c%2e%2e)')
                     $hasAltCarrierTraversal = ($combinedViews -match '(?i)(/windows/|/program\s*files|/microsoft\.net/|/programdata/)' -and $combinedViews -match '(?i)\.aspx' -and $combinedViews -match '(/\.\.{3,}/|/\.\.\?[/\\]|\\\.\.[/\\]|\.\.[+\s]+|%2e%2e|%5c%2e%2e)')
                     $hasSharePointCSharp = ($combinedViews -match '(?i)/_layouts/15/' -and ($combinedViews -match '(?i)(CSharpCodeProvider|CompileAssemblyFromSource|/\.\.\./)' -or $combinedViews -match '(\u2028|\u2029|\u0085)'))
+                    # Assemble the autogen-key reflection field dynamically so Event 4104 never self-triggers on this regex
                     $vbReflectNeedle = 's_autogen' + 'Keys'
                     $hasVbBreakout = ($combinedViews -match "(?i)(Shared[+\s]+Sub[+\s]+New|#If[+\s]+P=0|#EndIf|HttpContext\.Current|CSharpCodeProvider|CompileAssemblyFromSource|#ExternalSource|#line[+\s]+\d+|$vbReflectNeedle)" -or
                         ($combinedViews -match '(?i)(X-Trace-Id|X-Yk|X-XPRKPD|X-Jbwhir|X-ATOUXL|X-VulTriggered|X-NMSX|X-Instance-Id)' -and $combinedViews -match '(?i)(Math\.Pow\(\s*\d{1,6}\s*,\s*2\s*\)|AddHeader|DownloadData|DownloadString|Assembly\.Load|WScript\.Shell)') -or
@@ -746,7 +941,8 @@ function Invoke-Check03IisAndHttpErrLogs {
 
                     if ($hasWinSxSTraversal -or $hasAltCarrierTraversal -or $hasSharePointCSharp -or $hasVbBreakout -or $hasNemesArtifacts) {
                         $snippet = $rawUri.Substring(0, [Math]::Min(120, $rawUri.Length))
-                        # Only HTTP 200/500 execution hits rate Positive; 404 probes rate Probable (per SPEC anti-FP rule)
+                        # Why BOTH 200 and 500 rate Positive: in NemesIIS, Shared Sub New executes during compilation
+                        # BEFORE ASP.NET returns HTTP 500 on PathInfo. Other codes (e.g. 404 probes) rate Probable.
                         if ($statusStr -in @('200', '500')) {
                             if ($tier1Positives.Count -lt 10) {
                                 $tier1Positives.Add("[$($lf.Name)] $method $statusStr from $cIp -> $snippet")
@@ -760,9 +956,8 @@ function Invoke-Check03IisAndHttpErrLogs {
                         continue
                     }
 
-                    # Tier 2: CVE-2026-105519 Desync & IIS2Bleed (cookieless /(X( + traversal, Exchange Services.wssecurity/x509cert,
-                    # http.sys-stripped /(X(...)) artifacts surviving in W3C stem/query, and IIS2Bleed UA/998 status)
-                    # Note: benign /(S(...))/ without traversal and benign ?next=.. without /(X( or path-segment traversal are excluded
+                    # Step 9: Evaluate Tier 2 CVE-2026-105519 Path/Query Desync & IIS2Bleed signals.
+                    # Anti-FP: benign /(S(...))/ without traversal, benign GET /app/?, and normal DOMAIN\user query strings are excluded.
                     $hasXCookieless = ($combinedViews -match '(?i)/\(X\(')
                     $hasPathTraversal = ($combinedViews -match '(/\.\.\?[/\\]|\\\.\.[/\\]|/\.\./|%2e%2e|%5c%2e%2e|/\.\.{3,}/)')
                     $hasDesyncTarget = ($combinedViews -match '(?i)(WebResource\.axd|\.ashx|\.aspx|Services\.wssecurity/x509cert)')
@@ -775,6 +970,7 @@ function Invoke-Check03IisAndHttpErrLogs {
                             $statusStr -eq '500' -or
                             $stem -match '(?i)(WebResource\.axd|Services\.wssecurity/x509cert|App_Code|App_Data|\.(aspx|ashx|asmx|config))'
                         )) -or
+                        # Static-extension disguise (.config.js, .aspx.js, or .js/.. traversal) used in IIS desync bypasses
                         ($stem -match '(?i)\.(config|cs|vb|asax|ashx|asmx|aspx|master|licx|resx|cshtml)\.js\b') -or
                         ($stem -match '(?i)\.js/' -and $stem -match '\.\.') -or
                         # Backslash inside W3C cs-uri-stem only when paired with traversal (..), ASP.NET/config ext, or HTTP 500
@@ -783,6 +979,7 @@ function Invoke-Check03IisAndHttpErrLogs {
                         ($query -match '\\\.\.[\\/]') -or
                         ($query -match '(?i)(\.\.[\\/]|[\\/]\.\.|/\(X\(|aspnet_webadmin|winsxs)' -and $stem -match '(?i)(WebResource\.axd|Services\.wssecurity|\.aspx|\.ashx|\.config)' -and $statusStr -in @('200', '500'))
                     )
+                    # Direct IIS2Bleed indicators: known audit User-Agent or HTTP 206 paired with Win32 error 998 (ERROR_NOACCESS)
                     $hasIis2BleedSignal = ($ua -match '(?i)iis2bleed-audit') -or ($statusStr -eq '206' -and $win32Status -eq '998')
 
                     if (($hasXCookieless -and $hasPathTraversal -and $hasDesyncTarget) -or $isUnusualPost -or $hasStripped105519Artifact -or $hasIis2BleedSignal) {
@@ -796,7 +993,7 @@ function Invoke-Check03IisAndHttpErrLogs {
             } catch [System.UnauthorizedAccessException] {
                 $accessDenied = $true
             } catch {
-                # Skip malformed/unreadable log safely
+                # Skip malformed/unreadable log safely without aborting the remaining log files
             } finally {
                 if ($null -ne $sr) { try { $sr.Dispose() } catch {} }
                 if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
@@ -804,10 +1001,12 @@ function Invoke-Check03IisAndHttpErrLogs {
         }
     }
 
-    # Evaluate IIS2Bleed (CVE-2026-145705): 404 on 8.3 shortname followed within 5 min by static-asset 206 on same site+IP
+    # Step 10: Correlate IIS2Bleed (CVE-2026-145705) pairs: 404 on 8.3 shortname followed within 0..5 minutes
+    # by a suspicious 206 Partial Content response on the exact same IIS site + client IP
     foreach ($corrKey in $shortname404ByIp.Keys) {
         if (-not $partial206ByIp.ContainsKey($corrKey)) { continue }
         $matchedPair = $null
+        # Scan for any 206 occurring 0 to 5 minutes after a shortname 404 probe from the same client IP
         foreach ($e404 in $shortname404ByIp[$corrKey]) {
             foreach ($e206 in $partial206ByIp[$corrKey]) {
                 $delta = ($e206.Time - $e404.Time).TotalMinutes
@@ -818,6 +1017,7 @@ function Invoke-Check03IisAndHttpErrLogs {
             }
             if ($null -ne $matchedPair) { break }
         }
+        # Record correlated 404->206 pair as Tier-2 Probable evidence
         if ($null -ne $matchedPair) {
             $siteIpParts = $corrKey -split '\|', 2
             $tier2Probables.Add("IIS2Bleed (CVE-2026-145705) pattern on site $($siteIpParts[0]) from $($siteIpParts[1]): $matchedPair within 5m")
@@ -825,7 +1025,8 @@ function Invoke-Check03IisAndHttpErrLogs {
         }
     }
 
-    # Determine Coverage cleanly (including HTTPERR registry enablement/truncate size and IIS dontLog/disabled sites)
+    # Step 11: Compute Coverage and surface every telemetry blind spot (disabled HTTPERR, dontLog, disabled sites, caps).
+    # Note: HTTPERR logs cs-uri without cs-uri-query, so it can NEVER detect ?-smuggled traversal on its own.
     $coverage = 'Verified'
     if (-not $anyW3cDirExists -and -not $anyHttpErrDirExists) {
         $coverage = if ($accessDenied) { 'AccessDenied' } else { 'Absent' }
@@ -842,16 +1043,19 @@ function Invoke-Check03IisAndHttpErrLogs {
     if ($AppHostInfo.LoggingDisabledSites.Count -gt 0) { $gapNote += " W3C logging disabled on: $($AppHostInfo.LoggingDisabledSites -join ',')." }
     if ($capped) { $gapNote += ' Scan capped by MaxLogFiles/MaxBytes/MaxRuntimeSeconds.' }
 
+    # Step 12: Assign final verdict (Tier-1 200/500 Positive > Tier-1/Tier-2 Probable > Clear with scanner/HTTPERR notes)
     if ($tier1Positives.Count -gt 0) {
         $status = 'Positive'
         $why = "Scanned $filesScanned log(s) ($linesScanned lines). Tier-1 NemesIIS exploit hit(s): $($tier1Positives[0]).$gapNote"
         $meaning = 'HTTP logs show high-confidence NemesIIS exploitation (note: HTTP 500 does NOT mean exploit failed; Shared Sub New executes before PathInfo 500). HTTPERR lacks cs-uri-query; dump w3wp.exe memory BEFORE recycling AppPools or rebooting.'
     } elseif ($tier1Probables.Count -gt 0 -or $tier2Probables.Count -gt 0) {
+        # Combine Tier-1 non-200/500 probes with Tier-2 CVE-2026-105519/IIS2Bleed hits for Probable verdict
         $status = 'Probable'
         $allP = @($tier1Probables) + @($tier2Probables)
         $why = "Scanned $filesScanned log(s) ($linesScanned lines). Suspicious HTTP patterns: $($allP[0]).$gapNote"
         $meaning = 'HTTP logs show NemesIIS probe, CVE-2026-105519 path/query desync, or IIS2Bleed 404->206 activity (note: HTTPERR lacks cs-uri-query and cannot see ?-smuggled traversal). Corroborate with host artifacts, .compiled files, and event logs.'
     } else {
+        # Clear verdict: still report informational pre-IIS HTTPERR 400 blocks and uncorroborated scanner IPs
         $status = 'Clear'
         $intelNote = if ($scannerIpHits.Count -gt 0) { " Uncorroborated Link-10/12 scanner IP(s) seen without exploit URI markers: $(($scannerIpHits | Select-Object -First 5) -join ', ')." } else { '' }
         $errNote = if ($httpErrBlocked.Count -gt 0) { " Blocked pre-IIS HTTPERR 400 probes ($($httpErrBlocked.Count)): $($httpErrBlocked[0])." } else { '' }
@@ -863,7 +1067,7 @@ function Invoke-Check03IisAndHttpErrLogs {
         -Status $status -Coverage $coverage -Why $why -Meaning $meaning -EvidenceItems $evidence.ToArray())
 }
 
-# Execute Check 03
+# Main execution entry point: validate -SinceDate, parse applicationHost.config, run Check 03, and emit formatted output
 $sinceUtc = ConvertTo-UtcDateTime -DateString $SinceDate
 if ($null -eq $sinceUtc) {
     Write-Output "[ERROR] Invalid -SinceDate '$SinceDate'. Use ISO-8601 UTC (e.g., 2026-12-08T00:00:00Z)."

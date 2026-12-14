@@ -1,21 +1,132 @@
 <#
 .SYNOPSIS
-    Read-only outbound network connection, DNS cache, C2 IoC, and optional file hash checker.
+    Read-only outbound TCP connection, local DNS cache, C2 IoC, and SHA-256 malware hash checker
+    for NemesIIS (CVE-2026-142748), CVE-2026-105519, and IIS2Bleed (CVE-2026-145705) post-exploitation.
 
 .DESCRIPTION
-    Standalone Windows PowerShell 5.1+ script safe for Microsoft Defender Live Response and
-    CrowdStrike Falcon RTR. Checks:
-      - Active outbound TCP connections (Established/SynSent) against verified NemesIIS C2
-        and actor staging IPs (filtering normal RFC1918 backend SQL/AD/LDAP/HTTP ports)
-      - Unexpected outbound traffic from w3wp.exe, csc.exe, vbc.exe, MSBuild.exe, or cloud IMDS
-      - DNS client cache against 52 verified NemesIIS staging/C2/miner domains
-      - Running non-Microsoft executables hashed against 192 verified NemesIIS SHA-256 IoCs
-      - Optional -ScanPaths parameter to hash specific files or directories on demand
+    Standalone Windows PowerShell 5.1+ triage script built for Incident Response, Microsoft Defender
+    for Endpoint Live Response, and CrowdStrike Falcon RTR. It checks whether an IIS server is
+    actively communicating with known NemesIIS command-and-control (C2), staging, or mining
+    infrastructure, exhibiting suspicious outbound connections from IIS/compiler processes, or
+    executing/storing known NemesIIS post-exploitation malware binaries.
+
+    VULNERABILITIES & ATTACK STAGES CHECKED
+      - Post-Exploitation Following NemesIIS (CVE-2026-142748), IIS Path/Query Desync
+        (CVE-2026-105519), or IIS2Bleed (CVE-2026-145705):
+          * Active C2 beacons, reverse SOCKS5 pivots, Cobalt Strike / Gh0st / FleetAgent / TdAgent
+            / DSH / ransomware staging outbound connections.
+          * Unexpected outbound traffic from w3wp.exe (excluding legitimate RFC1918 SQL/AD/LDAP/
+            Redis/SMTP/HTTP backend traffic), compiler processes (vbc.exe, csc.exe), MSBuild.exe
+            (non-443), or any process contacting cloud IMDS (169.254.169.254).
+          * Local Windows DNS client cache hits for known NemesIIS staging, C2, and mining domains.
+          * Running non-Microsoft executables and user-supplied -ScanPaths artifacts matched
+            against 192 verified NemesIIS SHA-256 malware hashes (webshells, Potato priv-esc
+            loaders, BYOVD AV-killers, ransomware, miners, and native IIS modules).
+
+    WHAT THIS SCRIPT DOES (STEP BY STEP)
+      1. Builds a PID-to-process lookup map from local CIM/WMI (Win32_Process) unless -SkipNetwork
+         is specified.
+      2. Reads active local outbound TCP sockets (Established and SynSent via Get-NetTCPConnection)
+         and evaluates each non-loopback remote IP:
+           a. Match in 110-IP verified C2/staging/mining catalog -> Positive.
+           b. Match in 13-IP threat-intel actor outbound catalog -> Probable.
+           c. Outbound from vbc.exe or csc.exe, any connection to cloud IMDS (169.254.169.254),
+              MSBuild.exe off port 443, or w3wp.exe connecting outside RFC1918/link-local standard
+              enterprise backend ports -> Probable (benign internal backend sockets are logged as
+              BenignInternalBackend and never raise an alert).
+      3. Reads the local Windows DNS client cache (Get-DnsClientCache; makes ZERO live DNS queries)
+         and checks entries against 52 verified domains (49 staging/C2 substrings, 1 boundary-
+         checked short domain r87.me, and 2 mining pool domains that require active miner/suspicious
+         process corroboration before escalating from Probable to Positive).
+      4. Enumerates running processes outside C:\Windows\System32 and SysWOW64, skips binaries with
+         a valid Microsoft Authenticode signature, computes SHA-256 via FileShare.ReadWrite, and
+         matches against the 192-entry verified NemesIIS malware hash catalog.
+      5. Hashes any files or folders explicitly supplied via -ScanPaths against the same 192-hash
+         catalog (this step runs even if -SkipNetwork is set).
+
+    EXACT LOCATIONS & APIS READ
+      - Local Process Metadata (read-only): Get-CimInstance Win32_Process (PID, Name, ExecutablePath)
+      - Local TCP Table (read-only): Get-NetTCPConnection -State Established, SynSent
+      - Local DNS Resolver Cache (read-only): Get-DnsClientCache
+      - Executable Signature & Hash Checks (read-only, FileShare.ReadWrite):
+          Get-AuthenticodeSignature + System.Security.Cryptography.SHA256 on running non-System32
+          executables and any user-provided -ScanPaths targets.
+
+    SAFETY, READ-ONLY GUARANTEE & EDR/AV NOTES
+      - Strictly read-only: makes ZERO changes to network configuration, firewall rules, DNS cache,
+        processes, registry, or disk files. The ONLY optional disk write is a JSON report if
+        -JsonOutPath is explicitly passed.
+      - Zero outbound network calls and zero DNS queries (strictly reads local OS socket tables
+        and the existing in-memory DNS client cache).
+      - Zero binary execution (never runs scanned executables or external utilities).
+      - Zero access to HKLM\SECURITY, SAM, lsass.exe, or credential stores.
+      - Uses FileShare.ReadWrite when hashing files so currently executing or locked binaries are
+        hashed cleanly without sharing violations.
+      - Fast-skips System32/SysWOW64 and Microsoft-signed running binaries to minimize CPU/disk I/O
+        and stay well inside Live Response / Falcon RTR timeouts.
+
+    RATING GUIDE (WHAT THE VERDICT MEANS)
+      - Clear    : No active TCP connections to known NemesIIS C2 or actor IPs, no suspicious
+                   w3wp/compiler/IMDS outbound sockets, no C2/miner DNS cache entries, and no
+                   matching SHA-256 malware hashes on running processes or -ScanPaths targets.
+                   Note: Live socket and DNS cache inspection is point-in-time; short-lived
+                   connections that already closed before triage are not visible here (correlate
+                   with Checks 02, 03, 05-08 and firewall/EDR telemetry).
+      - Probable : Outbound TCP to a threat-intel actor IP, unexpected outbound TCP from w3wp.exe
+                   (non-backend), vbc.exe, csc.exe, MSBuild.exe (non-443), or to cloud IMDS
+                   (169.254.169.254), OR a mining pool domain in DNS cache without an active miner.
+                   Next step: Inspect the owning process tree, command line, and destination IP
+                   immediately; correlate with IIS logs (Check 03) and temp/webroot checks (05/07).
+      - Positive : Active outbound TCP to a verified NemesIIS C2 IP, DNS cache hit for a verified
+                   NemesIIS staging/C2 domain (or mining pool paired with an active miner process),
+                   or an exact SHA-256 match against the 192-entry NemesIIS malware catalog on a
+                   running process or -ScanPaths file.
+                   Next step: Isolate the host immediately and capture w3wp.exe memory BEFORE
+                   recycling AppPools or rebooting.
+      - Anti-FP  : Excludes loopback sockets, excludes legitimate w3wp.exe connections to RFC1918/
+                   link-local enterprise backend ports (25, 53, 80, 389, 443, 587, 636, 1433, 3268,
+                   3269, 3306, 5432, 6379), applies strict host boundaries to short domains like
+                   r87.me so unrelated domains (e.g., user87.me) never false-match, and requires
+                   active miner corroboration before rating mining pool DNS entries Positive.
+
+.PARAMETER ScanPaths
+    Optional file or directory paths (array or comma-separated string for Live Response / RTR) to
+    recursively hash and check against the 192-entry NemesIIS SHA-256 malware catalog in addition
+    to running processes. Default: none. Works even when -SkipNetwork is specified.
+
+.PARAMETER JsonOutPath
+    Optional file path where a structured JSON copy of the check result will be written (UTF-8
+    without BOM). Default: none (stdout only).
+
+.PARAMETER MaxRuntimeSeconds
+    Soft runtime budget in seconds (enforced minimum of 30s). Default: 120. Increase if passing a
+    large directory tree via -ScanPaths.
+
+.PARAMETER QuietBanner
+    Switch to omit the header banner (Host/Elevation/RunUtc). Default: off.
+
+.PARAMETER SkipNetwork
+    Switch to skip live TCP connection, DNS cache, and running-process scans while still hashing
+    any files provided via -ScanPaths (sets Coverage to Partial). Default: off. Useful for offline
+    file-hash triage on collected evidence directories.
 
 .EXAMPLE
+    # Local PowerShell (live network, DNS cache, and running-process hash triage):
     .\Check-NetworkAndC2.ps1
+
 .EXAMPLE
-    .\Check-NetworkAndC2.ps1 -ScanPaths "C:\Windows\Temp\suspicious.dll"
+    # Local PowerShell hashing specific suspect files/folders and saving JSON output:
+    .\Check-NetworkAndC2.ps1 -ScanPaths "C:\Windows\Temp\suspicious.dll,C:\inetpub\wwwroot\bin" -JsonOutPath C:\ProgramData\NemesIIS\check04.json
+
+.EXAMPLE
+    # Microsoft Defender for Endpoint Live Response:
+    run Check-NetworkAndC2.ps1
+    run Check-NetworkAndC2.ps1 -parameters "-ScanPaths 'C:\Windows\Temp' -JsonOutPath C:\ProgramData\NemesIIS\check04.json"
+
+.EXAMPLE
+    # CrowdStrike Falcon Real Time Response (RTR):
+    runscript -CloudFile="Check-NetworkAndC2" -CommandLine=""
+    runscript -CloudFile="Check-NetworkAndC2" -CommandLine="-ScanPaths 'C:\Windows\Temp\suspicious.dll' -JsonOutPath 'C:\ProgramData\NemesIIS\check04.json'"
 #>
 [CmdletBinding()]
 param(
@@ -31,6 +142,7 @@ param(
 # suppresses CLIXML progress noise in headless RTR/LR terminals.
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
+# Track total execution time and enforce a floor of 30 seconds on the runtime budget
 $script:Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:MaxRuntime = [Math]::Max(30, $MaxRuntimeSeconds)
 
@@ -40,6 +152,7 @@ function Test-BudgetExceeded {
         Checks whether the script has reached its soft runtime budget (leaving a small
         margin to print OverallVerdict and RecommendedAction cleanly).
     #>
+    # Reserve 5 seconds before MaxRuntime so output and optional JSON export finish cleanly
     return ($script:Stopwatch.Elapsed.TotalSeconds -ge ($script:MaxRuntime - 5))
 }
 
@@ -50,9 +163,11 @@ function Resolve-CommaSeparatedList {
         containing commas (e.g., "C:\web1,D:\web2") split cleanly into trimmed unique paths.
     #>
     param([string[]]$InputValues)
+    # Preserve order while deduplicating paths case-insensitively
     $list = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($null -eq $InputValues) { return @() }
+    # Split comma-delimited RTR/LR strings, strip quotes/whitespace, and expand %ENV% variables
     foreach ($item in $InputValues) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
         foreach ($part in ($item -split ',')) {
@@ -78,13 +193,16 @@ function Get-SafeFileSha256 {
     $fs = $null
     $sha = $null
     try {
+        # Why FileShare.ReadWrite: active executables/DLLs loaded in memory cannot be opened with default exclusive read
         $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $sha = [System.Security.Cryptography.SHA256]::Create()
         $hashBytes = $sha.ComputeHash($fs)
         return ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
     } catch {
+        # Return $null cleanly on protected/inaccessible binaries instead of throwing errors
         return $null
     } finally {
+        # Dispose crypto provider and file handle deterministically
         if ($null -ne $sha) { try { $sha.Dispose() } catch {} }
         if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
     }
@@ -99,10 +217,12 @@ function Test-TrustedMicrosoftSignature {
     #>
     param([string]$Path)
     try {
+        # Verify both cryptographic validity AND Microsoft signer subject (self-signed or untrusted certs return $false)
         $sig = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction SilentlyContinue
         if ($null -eq $sig -or $sig.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
             return $false
         }
+        # Confirm the valid signing certificate belongs to Microsoft Corporation / Microsoft Windows
         $subj = ''
         if ($null -ne $sig.SignerCertificate) { $subj = $sig.SignerCertificate.Subject }
         if ($subj -match '(?i)O=Microsoft Corporation|CN=Microsoft Windows|CN=Microsoft Corporation') {
@@ -130,6 +250,7 @@ function New-CheckResult {
         [string]$Meaning,
         [object[]]$EvidenceItems = @()
     )
+    # Return a uniform PSCustomObject schema consumed by Write-ChecklistOutput and JSON exporters
     return [PSCustomObject]@{
         CheckId       = $CheckId
         Title         = $Title
@@ -158,6 +279,7 @@ function Write-ChecklistOutput {
         [int]$MaxEvidenceLines = 8
     )
 
+    # Identify caller privilege level (SYSTEM, Admin, or Limited) for triage context
     $elevation = 'Limited'
     try {
         $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -165,6 +287,7 @@ function Write-ChecklistOutput {
         elseif ((New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) { $elevation = 'Admin' }
     } catch {}
 
+    # Print standard run banner unless suppressed via -QuietBanner
     if (-not $QuietBanner) {
         Write-Output '========================================================================'
         Write-Output $ScriptTitle
@@ -175,11 +298,13 @@ function Write-ChecklistOutput {
         Write-Output '========================================================================'
     }
 
+    # Cap console Why output at 450 characters so Live Response / Falcon RTR output stays concise
     $whyOut = if ($Result.Why.Length -gt 450) { $Result.Why.Substring(0, 447) + '...' } else { $Result.Why }
     Write-Output "[$($Result.Status)] $($Result.CheckId) (Coverage: $($Result.Coverage))"
     Write-Output "  Why    : $whyOut"
     Write-Output "  Meaning: $($Result.Meaning)"
 
+    # On non-Clear verdicts, print up to MaxEvidenceLines non-benign evidence summaries (excluding BenignInternalBackend)
     if ($Result.Status -ne 'Clear' -and $null -ne $Result.EvidenceItems -and $Result.EvidenceItems.Count -gt 0) {
         $interesting = @($Result.EvidenceItems | Where-Object {
             ($null -eq $_.Classification -or $_.Classification -ne 'Benign') -and
@@ -190,6 +315,7 @@ function Write-ChecklistOutput {
             $shown = 0
             foreach ($ev in $interesting) {
                 if ($shown -ge $MaxEvidenceLines) { break }
+                # Flatten each evidence item's non-empty fields into "Name=Value | ..."
                 $parts = New-Object 'System.Collections.Generic.List[string]'
                 foreach ($prop in $ev.PSObject.Properties) {
                     $v = [string]$prop.Value
@@ -205,12 +331,14 @@ function Write-ChecklistOutput {
 
     Write-Output "ElapsedSeconds: $([Math]::Round($script:Stopwatch.Elapsed.TotalSeconds, 2))"
 
+    # Optional structured JSON export (only writes to disk when -JsonOutPath is explicitly supplied)
     if (-not [string]::IsNullOrWhiteSpace($JsonOutPath)) {
         try {
             $parentDir = Split-Path -Parent $JsonOutPath
             if (-not [string]::IsNullOrWhiteSpace($parentDir) -and -not (Test-Path -LiteralPath $parentDir -ErrorAction SilentlyContinue)) {
                 New-Item -ItemType Directory -Path $parentDir -Force -ErrorAction Stop | Out-Null
             }
+            # Assemble structured JSON payload with host metadata and full check evidence
             $payload = [PSCustomObject]@{
                 Hostname  = $env:COMPUTERNAME
                 RunUtc    = (Get-Date).ToUniversalTime().ToString('o')
@@ -218,6 +346,7 @@ function Write-ChecklistOutput {
                 Elevation = $elevation
                 Check     = $Result
             }
+            # Write UTF-8 without BOM for clean ingestion by SIEM, SOAR, Python, and jq
             $jsonText = $payload | ConvertTo-Json -Depth 6
             [System.IO.File]::WriteAllText($JsonOutPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
             Write-Output "JsonReportWritten: $JsonOutPath"
@@ -227,8 +356,10 @@ function Write-ChecklistOutput {
     }
 }
 
-# Verified 64-char SHA-256 malware hashes from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar,
-# plus Wave 1 NemesIIS threat intel (Unit 42, Acronis TRU, Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Talos, Ben Young, pseudosu)
+# Static Threat-Intel Catalog (192 hashes): Verified 64-char lowercase SHA-256 malware hashes
+# sourced from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar, Unit 42, Acronis TRU,
+# Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Cisco Talos, Field Effect, r3nzsec,
+# watchTowr, Lupovis, Ben Young, and pseudosu. Any exact match rates Positive.
 $script:MaliciousSha256Catalog = @{
     '99e2740d5b3ce0b2d3b72e624530c20a48343333288eee41fa0cdd830abfefd9' = 'godpotato_loader.exe / NmsLoader (Blackfish)'
     'fb603f9e5a3031e03a857e80e410dd78eac34bc43cb0005db73d61b860a1d349' = 'yk_aio.dll VPP Rootkit/Miner (Blackfish)'
@@ -427,7 +558,9 @@ $script:MaliciousSha256Catalog = @{
 }
 
 
-# Verified C2 / payload staging / mining pool IPs (distinct from opportunistic scanner IPs)
+# Static Threat-Intel Catalog (110 IPs): Verified NemesIIS C2, payload staging, and mining pool IPs
+# aligned 1:1 with the suite's KQL hunting rule 05 (distinct from opportunistic inbound scanner IPs).
+# Any active outbound TCP connection to an IP in this set rates Positive.
 $script:C2IpSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($ip in @(
     '141.5.106.191', '104.167.241.131', '47.84.15.227', '210.91.119.144',
@@ -464,9 +597,9 @@ foreach ($ip in @(
     '211.101.239.28', '70.34.206.199', '64.83.17.253'
 )) { [void]$script:C2IpSet.Add($ip) }
 
-# Actor / scanner IPs observed in Field Effect & SOCRadar threat intel (B-13 alignment with kql/05):
-# - Inbound IIS logs without exploit URI markers -> informational Clear note (avoids cloud/VPS FP)
-# - Outbound TCP connections from host -> Probable (or Positive if from w3wp/compiler)
+# Static Threat-Intel Catalog (13 IPs): Actor/scanner IPs observed in Field Effect & SOCRadar intel.
+# Why Probable instead of Positive: outbound TCP from an internal server to one of these IPs is
+# suspicious and warrants investigation, while inbound scans from them are ignored in Check-IISLogs.
 $script:ActorOutboundIpSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($ip in @(
     '23.166.88.6', '38.114.120.119', '45.248.9.172', '179.43.175.22',
@@ -475,7 +608,8 @@ foreach ($ip in @(
     '89.117.1.152'
 )) { [void]$script:ActorOutboundIpSet.Add($ip) }
 
-# Known C2 / staging domain substrings for DNS cache & outbound checks (narrowed to avoid benign FPs)
+# Static Threat-Intel Catalog (49 domains): Verified NemesIIS C2 and payload staging domains
+# checked against the local Windows DNS client cache (narrowed to full hostnames/buckets to avoid FPs).
 $script:C2DomainPatterns = @(
     'kaquanhao.oss-cn-hongkong.aliyuncs.com',
     '45-39-198-18.sslip.io',
@@ -537,7 +671,7 @@ $script:MinerDomainPatterns = @(
     'moneroocean.stream'
 )
 
-# Link 10 + Link 12 + Wave 1/2 historical scanning/attacker source IPs (NEVER rate Positive/Probable
+# End of static IoC catalogs (192 SHA-256 hashes, 110 C2 IPs, 13 actor outbound IPs, 52 domains).
 
 function Invoke-Check04NetworkAndIoCs {
     <#
@@ -548,15 +682,17 @@ function Invoke-Check04NetworkAndIoCs {
         [string[]]$CandidateArtifactPaths,
         [switch]$SkipNet
     )
+    # Initialize evidence collector and tiered verdict lists (Positive > Probable > Clear)
     $evidence = New-Object 'System.Collections.Generic.List[object]'
     $positives = New-Object 'System.Collections.Generic.List[string]'
     $probables = New-Object 'System.Collections.Generic.List[string]'
     $coverage = 'Verified'
 
     if ($SkipNet) {
+        # Live TCP/DNS/process checks bypassed by request; mark Coverage=Partial (artifact hashing still runs below)
         $coverage = 'Partial'
     } else {
-        # Build PID -> Win32_Process lookup safely
+        # Step 1: Build a local PID -> Win32_Process map so active sockets can be attributed to owning process names
         $procMap = @{}
         try {
             Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | ForEach-Object {
@@ -564,15 +700,17 @@ function Invoke-Check04NetworkAndIoCs {
             }
         } catch { $coverage = 'Partial' }
 
-        # Inspect active outbound TCP connections (Established / SynSent)
+        # Step 2: Inspect active outbound TCP connections (Established / SynSent) from the local OS TCP table
         try {
             $conns = Get-NetTCPConnection -State Established, SynSent -ErrorAction SilentlyContinue
             foreach ($c in $conns) {
                 $rip = [string]$c.RemoteAddress
+                # Skip loopback and unspecified/wildcard sockets (never remote C2)
                 if ([string]::IsNullOrWhiteSpace($rip) -or $rip -eq '127.0.0.1' -or $rip -eq '::1' -or $rip -eq '0.0.0.0' -or $rip -eq '::') { continue }
                 $proc = if ($procMap.ContainsKey([int]$c.OwningProcess)) { $procMap[[int]$c.OwningProcess] } else { $null }
                 $pname = if ($proc) { [string]$proc.Name } else { 'unknown' }
 
+                # Priority 1: Verified C2/staging/mining IP -> Positive; Priority 2: Threat-intel actor IP -> Probable
                 if ($script:C2IpSet.Contains($rip)) {
                     $positives.Add("Outbound TCP to verified NemesIIS C2 IP $rip`:$($c.RemotePort) from $pname (PID $($c.OwningProcess))")
                     $evidence.Add([PSCustomObject]@{ Type = 'C2TCP'; RemoteIP = $rip; RemotePort = $c.RemotePort; Process = $pname; PID = $c.OwningProcess })
@@ -580,31 +718,39 @@ function Invoke-Check04NetworkAndIoCs {
                     $probables.Add("Outbound TCP to threat-intel actor IP $rip`:$($c.RemotePort) from $pname (PID $($c.OwningProcess))")
                     $evidence.Add([PSCustomObject]@{ Type = 'ActorOutboundTCP'; RemoteIP = $rip; RemotePort = $c.RemotePort; Process = $pname; PID = $c.OwningProcess })
                 } else {
-                    # Distinguish normal RFC1918 multi-tier backend traffic (SQL/AD/LDAP/Redis/SMTP/HTTP) from suspicious outbound/IMDS
+                    # Priority 3: Behavioral outbound checks for IIS/compiler processes and cloud IMDS.
+                    # Why exclude RFC1918 + standard backend ports for w3wp.exe: legitimate IIS apps routinely connect
+                    # internally to SQL (1433/3306/5432), AD/LDAP (389/636/3268/3269), DNS (53), SMTP (25/587), Redis (6379),
+                    # and internal HTTP/HTTPS (80/443). Cloud IMDS (169.254.169.254) is explicitly NEVER excluded.
                     $isPrivateOrLinkLocal = ($rip -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|fc|fd|fe80:)') -and ($rip -ne '169.254.169.254')
                     $isStdBackendPort = ([int]$c.RemotePort -in @(25, 53, 80, 389, 443, 587, 636, 1433, 3268, 3269, 3306, 5432, 6379))
+                    # Compilers (vbc/csc) should never initiate outbound TCP; MSBuild off port 443 and non-backend w3wp sockets are flagged Probable
                     if ($pname -match '^(?i)(vbc|csc)\.exe$' -or $rip -eq '169.254.169.254' -or ($pname -ieq 'w3wp.exe' -and -not ($isPrivateOrLinkLocal -and $isStdBackendPort)) -or ($pname -ieq 'MSBuild.exe' -and [int]$c.RemotePort -ne 443)) {
                         $probables.Add("Suspicious outbound TCP from $pname (PID $($c.OwningProcess)) to $rip`:$($c.RemotePort)")
                         $evidence.Add([PSCustomObject]@{ Type = 'IISOutbound'; RemoteIP = $rip; RemotePort = $c.RemotePort; Process = $pname; PID = $c.OwningProcess })
                     } elseif ($pname -ieq 'w3wp.exe') {
+                        # Record normal internal backend sockets as BenignInternalBackend (hidden from Top Evidence on alerts)
                         $evidence.Add([PSCustomObject]@{ Type = 'BenignInternalBackend'; RemoteIP = $rip; RemotePort = $c.RemotePort; Process = $pname; PID = $c.OwningProcess })
                     }
                 }
             }
         } catch { $coverage = 'Partial' }
 
-        # Best-effort DNS client cache check (corroborating mining pools with active miner/IIS processes)
+        # Step 3: Read local Windows DNS client cache (best-effort, zero live DNS queries).
+        # Check whether a known miner or suspicious NemesIIS binary is currently running to corroborate mining pool hits.
         $hasActiveMinerOrSusp = (@($procMap.Values | Where-Object { $_.Name -match '^(?i)(xmrig|iisexpress_worker|winhost|netsrv|netsvc)\.exe$' })).Count -gt 0
         try {
             $dns = Get-DnsClientCache -ErrorAction SilentlyContinue
             foreach ($entry in $dns) {
                 $qname = [string]$entry.Entry
+                # Match against the 49 full-hostname C2/staging patterns (exact/substring match -> Positive)
                 foreach ($pat in $script:C2DomainPatterns) {
                     if ($qname -like "*$pat*") {
                         $positives.Add("DNS cache hit for known NemesIIS staging/C2 domain: $qname")
                         $evidence.Add([PSCustomObject]@{ Type = 'DnsCache'; Entry = $qname; Data = [string]$entry.Data })
                     }
                 }
+                # Match short domains (r87.me) using strict host boundaries so unrelated domains like user87.me never false-match
                 foreach ($bdom in $script:C2BoundaryDomains) {
                     $bdRegex = '(?i)(^|\.)' + [regex]::Escape($bdom) + '(:|/|$)'
                     if ($qname -match $bdRegex) {
@@ -612,6 +758,7 @@ function Invoke-Check04NetworkAndIoCs {
                         $evidence.Add([PSCustomObject]@{ Type = 'DnsCache'; Entry = $qname; Data = [string]$entry.Data })
                     }
                 }
+                # Mining pool domains rate Positive ONLY when corroborated by an active miner/suspicious process (else Probable)
                 foreach ($mpat in $script:MinerDomainPatterns) {
                     if ($qname -like "*$mpat*") {
                         if ($hasActiveMinerOrSusp) {
@@ -625,7 +772,8 @@ function Invoke-Check04NetworkAndIoCs {
             }
         } catch {}
 
-        # Hash non-Windows-signed running executables outside System32/SysWOW64
+        # Step 4: Hash running executables outside Windows\System32 and SysWOW64 that lack a valid Microsoft signature.
+        # Why skip System32/SysWOW64 + MS-signed: dramatically reduces I/O and avoids hashing hundreds of OS binaries.
         $hashedProcs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         foreach ($p in $procMap.Values) {
             if (Test-BudgetExceeded) { $coverage = 'Partial'; break }
@@ -634,6 +782,7 @@ function Invoke-Check04NetworkAndIoCs {
             if ($exe -match '(?i)^[a-z]:\\Windows\\(System32|SysWOW64)\\') { continue }
             if (-not $hashedProcs.Add($exe)) { continue }
             if (Test-TrustedMicrosoftSignature -Path $exe) { continue }
+            # Compute SHA-256 with FileShare.ReadWrite and look up in the 192-entry verified NemesIIS malware catalog
             $sha = Get-SafeFileSha256 -Path $exe
             if ($null -ne $sha -and $script:MaliciousSha256Catalog.ContainsKey($sha)) {
                 $positives.Add("Running process matches malware SHA-256 ($($script:MaliciousSha256Catalog[$sha])): $exe [$sha]")
@@ -642,7 +791,7 @@ function Invoke-Check04NetworkAndIoCs {
         }
     }
 
-    # Hash suspicious candidate files discovered by Checks 05-07 regardless of -SkipNetwork
+    # Step 5: Hash any candidate files supplied via -ScanPaths (or Checks 05-07), regardless of whether -SkipNetwork was set
     if ($null -ne $CandidateArtifactPaths) {
         $seenCand = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         foreach ($ap in $CandidateArtifactPaths) {
@@ -656,6 +805,7 @@ function Invoke-Check04NetworkAndIoCs {
         }
     }
 
+    # Step 6: Return final verdict in strict priority order: Positive > Probable > Clear
     if ($positives.Count -gt 0) {
         return (New-CheckResult -CheckId '04-NetworkAndIoCs' -Title 'Outbound Network, DNS Cache & Malware IoC Hashes' `
             -Status 'Positive' -Coverage $coverage `
@@ -663,6 +813,7 @@ function Invoke-Check04NetworkAndIoCs {
             -Meaning 'Confirmed C2 network/DNS or verified NemesIIS malware SHA-256 match detected. Keep host isolated and capture w3wp.exe memory dump before AppPool recycle or reboot.' `
             -EvidenceItems $evidence.ToArray())
     } elseif ($probables.Count -gt 0) {
+        # Unexpected outbound TCP from IIS/compiler/IMDS or uncorroborated mining pool DNS hit
         return (New-CheckResult -CheckId '04-NetworkAndIoCs' -Title 'Outbound Network, DNS Cache & Malware IoC Hashes' `
             -Status 'Probable' -Coverage $coverage `
             -Why (($probables | Select-Object -First 4) -join '; ') `
@@ -670,6 +821,7 @@ function Invoke-Check04NetworkAndIoCs {
             -EvidenceItems $evidence.ToArray())
     }
 
+    # No Positive or Probable indicators detected; return Clear with explicit -SkipNetwork note if applicable
     $skipNote = if ($SkipNet) { ' (Live TCP/DNS checks skipped via -SkipNetwork; artifact hash catalog still verified.)' } else { '' }
     return (New-CheckResult -CheckId '04-NetworkAndIoCs' -Title 'Outbound Network, DNS Cache & Malware IoC Hashes' `
         -Status 'Clear' -Coverage $coverage `
@@ -678,7 +830,7 @@ function Invoke-Check04NetworkAndIoCs {
         -EvidenceItems $evidence.ToArray())
 }
 
-# Execute Check 04 (expand any user-supplied -ScanPaths files/folders safely)
+# Main execution entry point: expand any user-supplied -ScanPaths files or directories, run Check 04, and emit checklist output
 $candList = New-Object 'System.Collections.Generic.List[string]'
 foreach ($sp in (Resolve-CommaSeparatedList -InputValues $ScanPaths)) {
     if (Test-Path -LiteralPath $sp -PathType Leaf -ErrorAction SilentlyContinue) {
