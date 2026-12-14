@@ -266,7 +266,10 @@ function Invoke-SafeUrlDecode {
     param([string]$InputText)
     if ([string]::IsNullOrEmpty($InputText)) { return '' }
     $work = $InputText
-    # Step 1: Decode IIS-specific %uXXXX Unicode escapes first (e.g., %u002e -> '.', %u2028 -> line separator)
+    # Step 1: Decode IIS-specific %uXXXX Unicode escapes first (e.g., %u002e -> '.', %u2028 -> line separator).
+    # Why %u-then-%XX single-pass order (F9): IIS normalizes %uXXXX code units before standard percent-encoded UTF-8
+    # byte runs; keeping this explicit single-pass order recovers obfuscated Unicode/dot sequences cleanly while
+    # avoiding recursive decode loops on attacker-crafted %25u... sequences (raw %2e%2e tokens are also matched directly).
     $work = [System.Text.RegularExpressions.Regex]::Replace(
         $work,
         '%u([0-9a-fA-F]{4})',
@@ -641,29 +644,78 @@ function Write-ChecklistOutput {
     }
 }
 
-# Static Threat-Intel List (56 IPs): Historical NemesIIS internet scanner & attacker source IPs
+# Static Threat-Intel List (258 IPs): Historical NemesIIS internet scanner & attacker source IPs
 # aggregated from Link 10, Link 12, PrevidianCyber, and Wave 1/2 reporting (including shared
 # Cloudflare WARP egress IP 104.28.248.88).
 # Why informational-only: NEVER rate Probable or Positive on IP alone without exploit URI or
 # host corroboration, because cloud VPS and shared proxy IPs cause severe false positives.
 $script:ScannerIpSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($ip in @(
-    '195.187.53.122', '202.79.161.61', '167.86.122.185', '70.34.254.219',
-    '103.47.145.180', '46.19.138.202', '86.156.92.217',
-    '80.1.236.228', '206.212.255.108', '41.135.68.225', '158.101.73.70',
-    '130.94.11.249', '149.102.235.41', '107.189.14.87', '107.174.228.78',
-    '216.108.228.39', '107.175.172.60', '192.252.180.116', '172.245.89.35',
     '34.80.75.158', '72.60.114.212', '23.227.203.213', '80.66.66.66',
-    '23.166.88.6', '38.114.120.119', '45.248.9.172', '179.43.175.22',
-    '103.124.107.147', '138.68.41.165', '167.104.97.64', '168.144.139.48',
-    '198.211.100.122', '47.111.107.38', '47.97.105.84', '85.155.149.11',
-    '89.117.1.152',
-    # PrevidianCyber + Wave 2 exploit/scanner IPs + shared Cloudflare WARP proxy IP (104.28.248.88)
-    '192.236.152.52', '23.95.230.28', '188.253.112.109', '47.103.211.180',
-    '69.48.229.121', '1.15.245.10', '168.93.198.19', '74.255.67.50',
-    '85.155.14.17', '45.138.12.45', '107.172.10.154', '152.42.129.76',
-    '20.127.97.15', '34.147.234.65', '189.24.66.66', '45.67.86.85',
-    '179.236.99.85', '150.241.246.7', '95.135.181.100', '104.28.248.88'
+    '195.187.53.122', '202.79.161.61', '167.86.122.185', '70.34.254.219',
+    '103.47.145.180', '46.19.138.202', '86.156.92.217', '80.1.236.228',
+    '206.212.255.108', '41.135.68.225', '158.101.73.70', '130.94.11.249',
+    '149.102.235.41', '107.189.14.87', '107.174.228.78', '216.108.228.39',
+    '107.175.172.60', '192.252.180.116', '172.245.89.35', '192.236.152.52',
+    '23.95.230.28', '188.253.112.109', '47.103.211.180', '69.48.229.121',
+    '1.15.245.10', '168.93.198.19', '74.255.67.50', '85.155.14.17',
+    '45.138.12.45', '107.172.10.154', '152.42.129.76', '20.127.97.15',
+    '34.147.234.65', '189.24.66.66', '45.67.86.85', '179.236.99.85',
+    '150.241.246.7', '95.135.181.100', '104.28.248.88', '103.151.172.25',
+    '103.7.117.179', '103.96.1.40', '104.248.198.37', '104.248.205.91',
+    '104.248.82.37', '104.28.195.187', '104.28.227.186', '108.181.0.63',
+    '110.235.49.92', '125.115.119.160', '129.148.40.20', '134.122.137.20',
+    '134.122.55.196', '134.195.197.192', '134.195.198.8', '134.209.196.5',
+    '134.209.214.41', '137.184.195.44', '137.220.129.21', '137.220.133.186',
+    '137.220.137.164', '138.19.117.245', '138.197.154.169', '139.64.164.31',
+    '142.93.137.231', '142.93.230.107', '143.110.248.102', '143.198.150.210',
+    '143.198.48.159', '143.244.55.162', '144.91.96.31', '146.0.236.50',
+    '146.190.229.28', '146.190.35.59', '146.70.113.106', '146.70.117.56',
+    '146.70.14.25', '147.182.206.187', '150.251.32.249', '153.56.255.240',
+    '156.67.218.37', '157.254.222.237', '159.223.213.65', '159.223.214.172',
+    '159.223.219.212', '159.223.237.211', '159.223.33.120', '159.65.205.31',
+    '159.65.90.60', '162.243.114.228', '162.33.179.204', '164.90.193.86',
+    '164.90.203.159', '164.92.153.42', '164.92.213.82', '165.154.207.121',
+    '165.154.254.133', '167.71.2.78', '167.71.73.75', '167.71.76.59',
+    '167.99.218.171', '167.99.41.116', '169.197.142.177', '172.245.30.53',
+    '172.86.84.235', '172.99.188.26', '176.65.149.163', '178.128.246.176',
+    '178.128.246.40', '178.128.254.135', '178.128.255.38', '178.128.46.165',
+    '178.20.55.16', '178.62.196.82', '178.62.241.102', '180.210.220.54',
+    '182.134.26.223', '185.129.61.4', '185.216.105.148', '185.220.100.242',
+    '185.220.100.244', '185.220.101.130', '185.220.101.184', '185.93.89.154',
+    '186.190.215.162', '187.15.134.252', '188.0.175.173', '188.166.103.124',
+    '188.166.104.135', '188.166.109.9', '188.166.115.134', '188.166.120.117',
+    '188.166.49.40', '188.166.61.193', '188.166.86.210', '192.42.116.100',
+    '192.42.116.108', '192.42.116.143', '192.42.116.144', '192.42.116.17',
+    '192.42.116.49', '192.42.116.52', '192.42.116.94', '192.42.116.98',
+    '195.178.110.18', '2.56.122.244', '20.225.51.143', '203.55.81.2',
+    '206.119.184.30', '206.189.1.160', '206.189.14.15', '208.87.206.121',
+    '209.126.125.36', '209.50.169.200', '211.43.12.103', '212.2.236.21',
+    '212.66.51.249', '217.154.63.180', '218.72.77.7', '23.129.64.180',
+    '23.148.180.192', '23.154.136.177', '23.157.88.31', '23.81.40.18',
+    '23.94.74.244', '27.130.115.161', '31.40.205.155', '34.101.232.26',
+    '34.105.195.128', '34.107.97.40', '34.116.82.72', '34.12.146.108',
+    '34.128.104.90', '34.128.76.186', '34.151.179.211', '34.156.195.149',
+    '34.50.32.246', '34.64.51.134', '34.64.71.235', '34.64.83.133',
+    '34.74.131.106', '34.81.44.74', '34.87.220.44', '34.92.77.26',
+    '35.197.168.49', '35.227.17.230', '35.244.94.157', '38.110.1.132',
+    '38.114.123.5', '38.60.125.177', '38.91.106.5', '38.91.107.101',
+    '38.99.82.151', '42.200.172.254', '43.167.217.64', '45.130.253.214',
+    '45.138.12.168', '45.138.12.178', '45.138.12.24', '45.138.12.42',
+    '45.138.12.44', '45.138.12.46', '45.138.12.47', '45.138.12.48',
+    '45.138.12.62', '45.154.230.199', '45.66.35.33', '45.86.153.225',
+    '45.86.153.230', '46.203.52.95', '47.237.85.58', '49.51.252.22',
+    '5.255.123.137', '50.7.252.67', '51.158.203.95', '51.194.112.237',
+    '54.46.68.6', '57.131.138.212', '58.151.88.135', '64.177.59.177',
+    '64.225.77.89', '64.227.158.5', '64.227.73.36', '64.23.190.1',
+    '66.240.246.89', '67.220.72.79', '68.183.1.199', '68.183.10.174',
+    '68.183.14.6', '68.64.181.203', '69.67.151.204', '69.8.136.156',
+    '71.6.242.87', '71.6.245.177', '71.6.245.230', '71.6.246.115',
+    '71.6.246.34', '74.208.24.179', '74.50.120.36', '77.216.191.205',
+    '78.129.222.175', '8.218.234.140', '80.190.78.249', '85.155.15.120',
+    '85.155.15.124', '85.155.15.128', '85.155.15.47', '87.83.64.13',
+    '87.98.227.134', '89.117.1.18', '91.216.32.72', '92.113.115.73',
+    '92.118.204.235', '92.51.2.85'
 )) { [void]$script:ScannerIpSet.Add($ip) }
 
 
@@ -786,9 +838,10 @@ function Invoke-Check03IisAndHttpErrLogs {
     # Why pre-filter: avoids running expensive URL/CP1252 decoding on millions of clean static GET requests.
     # Why split token: constructs the .NET autogen-key reflection field dynamically so Script Block Logging (4104) never self-triggers.
     $sAgToken = 's_autogen' + 'keys'
-    $fastPrefilterRegex = '(?i)(winsxs|aspnet_webadmin|asp\.netwebadminfiles|services\.wssecurity/x509cert|/_layouts/15/|csharpcodeprovider|compileassemblyfromsource|shared[\+\s]+sub[\+\s]+new|externalsource|httpcontext\.current|x-trace-id|math\.pow\(|addheader|x-vultriggered|x-yk|x-xprkpd|x-jbwhir|x-atouxl|x-nmsx|x-instance-id|downloaddata|downloadstring|assembly\.load|binaryread|' + $sAgToken + '|\.\.\?[/\\]|\\\.\.[/\\]|\.\.(?:%20|\+)\s*|%2e%2e|%5c%2e%2e|%e2%80%9|%e2%80%a8|%ef%bc%82|%ef%bc%8c|%ef%bc%89|%u0085|%u2028|%u2029|/\.\.\./|\(x\(|webresource\.axd|a\.aspx|defauit\.aspx|default_jsbg\.ashx|vnrr0x\.aspx|core_v\d+\.aspx|default_kohb\.ashx|inject_memshell\.aspx|xmllite-installer|#if[\+\s]+p=0|#endif|#line|nms_scheme_|o_[a-z0-9]{6}\.txt|nemesiis|x-marker|web~1\.con|~[1-4][^/\s]*\.(con|aspx|config|asp|asax)|/ews/|%u00|iis2bleed-audit|iis-scan|chrome-\d+\||\.(config|cs|vb|asax|ashx|asmx|aspx|master|licx|resx|cshtml)\.js|\.js/|/\?|\\|\b998\b|\b206\b|\b404\b)'
-    # Single boundary-aware regex for historical scanner IPs (avoids 56 .IndexOf calls per line and IP-substring collisions like 1.2.3.4 matching 11.2.3.40)
-    $scannerIpRegex = '(?<![0-9.])(?:' + (($script:ScannerIpSet | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?![0-9.])'
+    $fastPrefilterRegex = '(?i)(winsxs|aspnet_webadmin|asp\.netwebadminfiles|services\.wssecurity/x509cert|/_layouts/15/|csharpcodeprovider|compileassemblyfromsource|shared[\+\s]+sub[\+\s]+new|externalsource|httpcontext\.current|x-trace-id|math\.pow\(|addheader|x-vultriggered|x-yk|x-xprkpd|x-jbwhir|x-atouxl|x-nmsx|x-instance-id|downloaddata|downloadstring|assembly\.load|binaryread|' + $sAgToken + '|\.\.\?[/\\]|\\\.\.[/\\]|\.\.(?:%20|\+)\s*|%2e%2e|%5c%2e%2e|%e2%80%9|%e2%80%a8|%ef%bc%82|%ef%bc%8c|%ef%bc%89|%u0085|%u2028|%u2029|/\.\.\./|\(x\(|webresource\.axd|a\.aspx|defauit\.aspx|default_jsbg\.ashx|vnrr0x\.aspx|core_v\d+\.aspx|default_kohb\.ashx|inject_memshell\.aspx|xmllite-installer|#if[\+\s]+p=0|#endif|#line|nms_scheme_|o_[a-z0-9]{6}\.txt|nemesiis|x-marker|web~1\.con|~[1-4][^/\s]*\.(con|asa|asp|htm|cfg|ini|cs|vb|aspx|config|asax)|bytes=\d+-\d*,\d+-|/ews/|%u00|iis2bleed-audit|iis-scan|chrome-\d+\||\.(config|cs|vb|asax|ashx|asmx|aspx|master|licx|resx|cshtml)\.js|\.js/|/\?|\\|\b998\b|\b206\b|\b404\b)'
+    # Single compiled boundary-aware regex for historical scanner/exploit-source IPs (avoids per-IP substring scans and IP prefix collisions)
+    $scannerIpRegexPattern = '(?<![0-9.])(?:' + (($script:ScannerIpSet | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?![0-9.])'
+    $scannerIpRegex = [System.Text.RegularExpressions.Regex]::new($scannerIpRegexPattern, [System.Text.RegularExpressions.RegexOptions]::Compiled)
 
     $allSets = @(
         @{ Kind = 'W3C'; Files = @($uniqueW3c) },
@@ -799,15 +852,21 @@ function Invoke-Check03IisAndHttpErrLogs {
     foreach ($set in $allSets) {
         foreach ($lf in $set.Files) {
             if (Test-BudgetExceeded) { $capped = $true; break }
-            if ($lf.Length -eq 0) { continue }
-            $filesScanned++
             $fs = $null
             $sr = $null
             try {
-                # Why FileShare.ReadWrite: IIS/HTTP.sys keep today's active log open for writing
+                # Why FileShare.ReadWrite + open BEFORE length check: on live Windows Server IIS,
+                # HTTP.sys keeps today's active W3C log open while NTFS caches FileInfo.Length == 0.
+                # Opening the shared stream first reveals the true readable byte length ($fs.Length).
                 $fs = [System.IO.File]::Open($lf.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+                if ($fs.Length -eq 0) { continue }
+                $filesScanned++
                 $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
                 $fieldIndex = @{}
+                $fieldCount = 0
+                $uaFieldIdx = -1
+                $refFieldIdx = -1
+                $lastVarFieldIdx = -1
                 $bytesReadApprox = 0L
 
                 while ($null -ne ($line = $sr.ReadLine())) {
@@ -820,8 +879,18 @@ function Invoke-Check03IisAndHttpErrLogs {
                     if ($line.StartsWith('#Fields:')) {
                         $cols = $line.Substring(8).Trim() -split '\s+'
                         $fieldIndex = @{}
+                        $fieldCount = $cols.Count
+                        $uaFieldIdx = -1
+                        $refFieldIdx = -1
+                        $lastVarFieldIdx = -1
                         for ($i = 0; $i -lt $cols.Count; $i++) {
-                            $fieldIndex[$cols[$i]] = $i
+                            $colName = $cols[$i]
+                            $fieldIndex[$colName] = $i
+                            if ($colName -eq 'cs(User-Agent)') { $uaFieldIdx = $i }
+                            elseif ($colName -eq 'cs(Referer)') { $refFieldIdx = $i }
+                            if ($colName -in @('cs(User-Agent)', 'cs(Referer)', 'cs(Cookie)')) {
+                                if ($i -gt $lastVarFieldIdx) { $lastVarFieldIdx = $i }
+                            }
                         }
                         continue
                     }
@@ -831,31 +900,80 @@ function Invoke-Check03IisAndHttpErrLogs {
                     if (($linesScanned % 2000) -eq 0 -and (Test-BudgetExceeded)) { $capped = $true; break }
 
                     # Record historical scanner IP presence (informational Clear note only; never escalates verdict by itself)
-                    if ($line -match $scannerIpRegex) {
-                        [void]$scannerIpHits.Add($Matches[0])
+                    $scanMatch = $scannerIpRegex.Match($line)
+                    if ($scanMatch.Success) {
+                        [void]$scannerIpHits.Add($scanMatch.Value)
                     }
 
                     # Fast pre-filter: skip lines with zero exploit/desync/IIS2Bleed tokens before decoding
                     if ($line -notmatch $fastPrefilterRegex) { continue }
 
-                    $parts = $line -split '\s+'
+                    # Why ASCII space/tab Split instead of `-split '\s+'`:
+                    # In .NET Regex, `\s` matches Unicode U+2028 (Line Separator) and U+2029, which are
+                    # the EXACT characters NemesIIS payloads inject into cs-uri-stem! Splitting strictly
+                    # on ASCII space/tab prevents U+2028 from splitting cs-uri-stem and shifting sc-status.
+                    $parts = $line.Split([char[]]@(' ', "`t"), [System.StringSplitOptions]::RemoveEmptyEntries)
                     if ($parts.Count -lt 4) { continue }
 
+                    # Space-safe W3C column resolver (F10):
+                    # Why: Custom loggers or reverse-proxied IIS logs occasionally emit unescaped spaces inside
+                    # cs(User-Agent) or cs(Referer), making $parts.Count > $fieldCount. Any trailing column
+                    # positioned AFTER the variable header columns (such as sc-status, sc-substatus,
+                    # sc-win32-status, time-taken) is resolved from the RIGHT so status codes NEVER shift.
+                    $hasExtraTokens = ($set.Kind -eq 'W3C' -and $fieldCount -gt 0 -and $parts.Count -gt $fieldCount -and $lastVarFieldIdx -ge 0)
+                    $resolveCol = {
+                        param([string]$colKey)
+                        if (-not $fieldIndex.ContainsKey($colKey)) { return '' }
+                        $idx = $fieldIndex[$colKey]
+                        if ($hasExtraTokens -and $idx -gt $lastVarFieldIdx) {
+                            $rIdx = $parts.Count - ($fieldCount - $idx)
+                            if ($rIdx -ge 0 -and $rIdx -lt $parts.Count) { return $parts[$rIdx] }
+                            return ''
+                        }
+                        if ($idx -lt $parts.Count) { return $parts[$idx] }
+                        return ''
+                    }
+
                     # Extract standard W3C columns using the active #Fields map (with positional fallbacks for date/time)
-                    $dateStr = if ($fieldIndex.ContainsKey('date') -and $fieldIndex['date'] -lt $parts.Count) { $parts[$fieldIndex['date']] } else { $parts[0] }
-                    $timeStr = if ($fieldIndex.ContainsKey('time') -and $fieldIndex['time'] -lt $parts.Count) { $parts[$fieldIndex['time']] } else { $parts[1] }
-                    $cIp = if ($fieldIndex.ContainsKey('c-ip') -and $fieldIndex['c-ip'] -lt $parts.Count) { $parts[$fieldIndex['c-ip']] } else { '' }
-                    $method = if ($fieldIndex.ContainsKey('cs-method') -and $fieldIndex['cs-method'] -lt $parts.Count) { $parts[$fieldIndex['cs-method']] } else { '' }
-                    $stem = if ($fieldIndex.ContainsKey('cs-uri-stem') -and $fieldIndex['cs-uri-stem'] -lt $parts.Count) { $parts[$fieldIndex['cs-uri-stem']] } else { '' }
-                    $query = if ($fieldIndex.ContainsKey('cs-uri-query') -and $fieldIndex['cs-uri-query'] -lt $parts.Count) { $parts[$fieldIndex['cs-uri-query']] } else { '' }
+                    $dateStr = if ($fieldIndex.ContainsKey('date')) { & $resolveCol 'date' } else { $parts[0] }
+                    $timeStr = if ($fieldIndex.ContainsKey('time')) { & $resolveCol 'time' } else { $parts[1] }
+                    $cIp = & $resolveCol 'c-ip'
+                    $method = & $resolveCol 'cs-method'
+                    $stem = & $resolveCol 'cs-uri-stem'
+                    $query = & $resolveCol 'cs-uri-query'
                     # Extract status, Win32 status, headers, HTTPERR reason, and site identifier columns
-                    $httpErrUri = if ($fieldIndex.ContainsKey('cs-uri') -and $fieldIndex['cs-uri'] -lt $parts.Count) { $parts[$fieldIndex['cs-uri']] } else { '' }
-                    $statusStr = if ($fieldIndex.ContainsKey('sc-status') -and $fieldIndex['sc-status'] -lt $parts.Count) { $parts[$fieldIndex['sc-status']] } else { '' }
-                    $win32Status = if ($fieldIndex.ContainsKey('sc-win32-status') -and $fieldIndex['sc-win32-status'] -lt $parts.Count) { $parts[$fieldIndex['sc-win32-status']] } else { '' }
-                    $ua = if ($fieldIndex.ContainsKey('cs(User-Agent)') -and $fieldIndex['cs(User-Agent)'] -lt $parts.Count) { $parts[$fieldIndex['cs(User-Agent)']] } else { '' }
-                    $rangeHdr = if ($fieldIndex.ContainsKey('cs(Range)') -and $fieldIndex['cs(Range)'] -lt $parts.Count) { $parts[$fieldIndex['cs(Range)']] } else { '' }
-                    $reason = if ($fieldIndex.ContainsKey('s-reason') -and $fieldIndex['s-reason'] -lt $parts.Count) { $parts[$fieldIndex['s-reason']] } else { '' }
-                    $siteName = if ($fieldIndex.ContainsKey('s-sitename') -and $fieldIndex['s-sitename'] -lt $parts.Count) { $parts[$fieldIndex['s-sitename']] } elseif ($fieldIndex.ContainsKey('s-siteid') -and $fieldIndex['s-siteid'] -lt $parts.Count) { $parts[$fieldIndex['s-siteid']] } else { 'DEFAULT' }
+                    $httpErrUri = & $resolveCol 'cs-uri'
+                    $statusStr = & $resolveCol 'sc-status'
+                    $win32Status = & $resolveCol 'sc-win32-status'
+                    $rangeHdr = & $resolveCol 'cs(Range)'
+                    $reason = & $resolveCol 's-reason'
+                    $siteName = if ($fieldIndex.ContainsKey('s-sitename')) { & $resolveCol 's-sitename' } elseif ($fieldIndex.ContainsKey('s-siteid')) { & $resolveCol 's-siteid' } else { 'DEFAULT' }
+
+                    # Reassemble space-bearing cs(User-Agent) and cs(Referer) cleanly when extra tokens are present
+                    $ua = ''
+                    $referer = ''
+                    if ($hasExtraTokens) {
+                        if ($uaFieldIdx -ge 0 -and $refFieldIdx -gt $uaFieldIdx) {
+                            $refResolvedIdx = $parts.Count - ($fieldCount - $refFieldIdx)
+                            if ($refResolvedIdx -ge 0 -and $refResolvedIdx -lt $parts.Count) {
+                                $referer = $parts[$refResolvedIdx]
+                                $uaEnd = $refResolvedIdx - 1
+                                if ($uaEnd -ge $uaFieldIdx) {
+                                    $ua = ($parts[$uaFieldIdx..$uaEnd] -join ' ')
+                                }
+                            }
+                        } elseif ($uaFieldIdx -ge 0) {
+                            $uaEnd = [Math]::Min($parts.Count - 1, $uaFieldIdx + ($parts.Count - $fieldCount))
+                            if ($uaEnd -ge $uaFieldIdx) { $ua = ($parts[$uaFieldIdx..$uaEnd] -join ' ') }
+                            if ($refFieldIdx -ge 0 -and $refFieldIdx -lt $uaFieldIdx) { $referer = $parts[$refFieldIdx] }
+                        } elseif ($refFieldIdx -ge 0) {
+                            $refEnd = [Math]::Min($parts.Count - 1, $refFieldIdx + ($parts.Count - $fieldCount))
+                            if ($refEnd -ge $refFieldIdx) { $referer = ($parts[$refFieldIdx..$refEnd] -join ' ') }
+                        }
+                    } else {
+                        $ua = & $resolveCol 'cs(User-Agent)'
+                        $referer = & $resolveCol 'cs(Referer)'
+                    }
 
                     # HTTPERR logs omit #Fields when truncated or rotated; parse both 7-col and 12/13-col HTTPAPI layouts
                     if ($set.Kind -eq 'HTTPERR' -and [string]::IsNullOrEmpty($httpErrUri)) {
@@ -895,9 +1013,9 @@ function Invoke-Check03IisAndHttpErrLogs {
 
                     if ($set.Kind -eq 'W3C' -and -not [string]::IsNullOrWhiteSpace($cIp) -and $cIp -ne '-') {
                         $corrKey = "$siteName|$cIp"
-                        # Correlate explicit web.config 8.3 shortname 404 probes (WEB~1.CON / ~1.con) with subsequent 206 Partial Content
+                        # Correlate explicit 8.3 shortname 404 probes (CON/ASA/ASP/HTM/CFG/INI/CS/VB) with subsequent 206 Partial Content
                         # responses that carry Range/998/shortname-or-config evidence (excludes video/archive media to prevent NAT-IP FPs).
-                        if ($statusStr -eq '404' -and $stem -match '(?i)/(web~[1-4]\.con|[^/]*~[1-4]\.con)$') {
+                        if ($statusStr -eq '404' -and $stem -match '(?i)/[^/]*~[1-4]\.(con|asa|asp|htm|cfg|ini|cs|vb)$') {
                             if (-not $shortname404ByIp.ContainsKey($corrKey)) { $shortname404ByIp[$corrKey] = New-Object 'System.Collections.Generic.List[object]' }
                             if ($reqUtc -gt [datetime]::MinValue) { $shortname404ByIp[$corrKey].Add([PSCustomObject]@{ Time = $reqUtc; Stem = $stem }) }
                         } elseif ($statusStr -eq '206' -and $stem -notmatch '(?i)\.(mp4|m4v|mkv|avi|mov|wmv|flv|webm|mp3|wav|flac|ogg|iso|zip|7z|msi)$') {
@@ -928,6 +1046,14 @@ function Invoke-Check03IisAndHttpErrLogs {
                     # VB CodeDom breakout syntax (including Unicode smart-quote/U+2028/U+2029 bypasses and post-patch X-Trace-Id/Math.Pow probes),
                     # and known NemesIIS webshell/output artifacts or PoC User-Agents.
                     $hasWinSxSTraversal = ($combinedViews -match '(?i)(winsxs|asp\.netwebadminfiles)' -and $combinedViews -match '(?i)(default\.aspx|aspnet_webadmin|asp\.netwebadminfiles|services\.wssecurity/x509cert)' -and $combinedViews -match '(/\.\.{3,}/|/\.\.\?[/\\]|\\\.\.[/\\]|\.\.[+\s]+|%2e%2e|%5c%2e%2e)')
+                    # Also inspect cs(Referer) for WinSxS traversal (catches follow-up requests or reverse-proxy logs carrying exploit URLs in Referer;
+                    # note: HTTP.sys does not normalize Referer headers, so standard /../ traversal survives verbatim in cs(Referer))
+                    $hasRefererWinSxS = $false
+                    if (-not [string]::IsNullOrWhiteSpace($referer) -and $referer -ne '-' -and $referer -match '(?i)(winsxs|aspnet_webadmin|asp\.netwebadminfiles|%2e%2e|%u002e|\.\.)') {
+                        $decRef = Invoke-SafeUrlDecode -InputText $referer
+                        $refViews = "$referer`n$decRef`n$(ConvertFrom-Cp1252MojibakeView -InputText $decRef)"
+                        $hasRefererWinSxS = ($refViews -match '(?i)(winsxs|asp\.netwebadminfiles)' -and $refViews -match '(?i)(default\.aspx|aspnet_webadmin|asp\.netwebadminfiles|services\.wssecurity/x509cert)' -and $refViews -match '(/\.\./|/\.\.{3,}/|/\.\.\?[/\\]|\\\.\.[/\\]|\.\.[+\s]+|%2e%2e|%5c%2e%2e)')
+                    }
                     $hasAltCarrierTraversal = ($combinedViews -match '(?i)(/windows/|/program\s*files|/microsoft\.net/|/programdata/)' -and $combinedViews -match '(?i)\.aspx' -and $combinedViews -match '(/\.\.{3,}/|/\.\.\?[/\\]|\\\.\.[/\\]|\.\.[+\s]+|%2e%2e|%5c%2e%2e)')
                     $hasSharePointCSharp = ($combinedViews -match '(?i)/_layouts/15/' -and ($combinedViews -match '(?i)(CSharpCodeProvider|CompileAssemblyFromSource|/\.\.\./)' -or $combinedViews -match '(\u2028|\u2029|\u0085)'))
                     # Assemble the autogen-key reflection field dynamically so Event 4104 never self-triggers on this regex
@@ -939,8 +1065,9 @@ function Invoke-Check03IisAndHttpErrLogs {
                         ($stem -cmatch 'defauIt\.aspx') -or
                         $ua -match '(?i)(NEMESIIS-PoC|NemesIIS-Scan/1\.0|nemesiis-py|nemesiis-cve-2026-142748|Nemesiis-Killworld|Nemesiis-Key|Nemesiis-Auditor|nemesiis-go|NemesIIS-Enum|iis-scan/1\.0|xmllite-installer|Mozilla/5\.0\s*\(NemesIIS\)|^Chrome-\d+\|)')
 
-                    if ($hasWinSxSTraversal -or $hasAltCarrierTraversal -or $hasSharePointCSharp -or $hasVbBreakout -or $hasNemesArtifacts) {
-                        $snippet = $rawUri.Substring(0, [Math]::Min(120, $rawUri.Length))
+                    if ($hasWinSxSTraversal -or $hasRefererWinSxS -or $hasAltCarrierTraversal -or $hasSharePointCSharp -or $hasVbBreakout -or $hasNemesArtifacts) {
+                        $snippetBase = if ($hasRefererWinSxS -and -not $hasWinSxSTraversal) { "Referer=$referer" } else { $rawUri }
+                        $snippet = $snippetBase.Substring(0, [Math]::Min(120, $snippetBase.Length))
                         # Why BOTH 200 and 500 rate Positive: in NemesIIS, Shared Sub New executes during compilation
                         # BEFORE ASP.NET returns HTTP 500 on PathInfo. Other codes (e.g. 404 probes) rate Probable.
                         if ($statusStr -in @('200', '500')) {
@@ -979,8 +1106,21 @@ function Invoke-Check03IisAndHttpErrLogs {
                         ($query -match '\\\.\.[\\/]') -or
                         ($query -match '(?i)(\.\.[\\/]|[\\/]\.\.|/\(X\(|aspnet_webadmin|winsxs)' -and $stem -match '(?i)(WebResource\.axd|Services\.wssecurity|\.aspx|\.ashx|\.config)' -and $statusStr -in @('200', '500'))
                     )
-                    # Direct IIS2Bleed indicators: known audit User-Agent or HTTP 206 paired with Win32 error 998 (ERROR_NOACCESS)
-                    $hasIis2BleedSignal = ($ua -match '(?i)iis2bleed-audit') -or ($statusStr -eq '206' -and $win32Status -eq '998')
+                    # Direct IIS2Bleed indicators: known audit User-Agent, HTTP 206 + Win32 error 998 (ERROR_NOACCESS),
+                    # or reverse-order multi-range Range header (e.g., Range: bytes=7886-,4096- where start1 > start2).
+                    $hasReverseRange = $false
+                    $rangeCandidate = if (-not [string]::IsNullOrWhiteSpace($rangeHdr) -and $rangeHdr -ne '-') {
+                        $rangeHdr
+                    } elseif ($line -match '(?i)\bbytes=\d+-\d*,\d+-') {
+                        $Matches[0]
+                    } else { '' }
+                    if ($rangeCandidate -match '(?i)bytes=(\d+)-\d*,(\d+)-') {
+                        $rStart1 = 0L; $rStart2 = 0L
+                        if ([int64]::TryParse($Matches[1], [ref]$rStart1) -and [int64]::TryParse($Matches[2], [ref]$rStart2) -and $rStart1 -gt $rStart2) {
+                            $hasReverseRange = $true
+                        }
+                    }
+                    $hasIis2BleedSignal = ($ua -match '(?i)iis2bleed-audit') -or ($statusStr -eq '206' -and $win32Status -eq '998') -or $hasReverseRange
 
                     if (($hasXCookieless -and $hasPathTraversal -and $hasDesyncTarget) -or $isUnusualPost -or $hasStripped105519Artifact -or $hasIis2BleedSignal) {
                         $snippet = $rawUri.Substring(0, [Math]::Min(120, $rawUri.Length))

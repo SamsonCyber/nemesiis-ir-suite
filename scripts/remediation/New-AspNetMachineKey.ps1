@@ -392,7 +392,14 @@ function Invoke-RotateWebConfigMachineKey {
     # Build the UTC-timestamped .bak path (in -BackupDir if specified, else next to the target file).
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
     $destBackupDir = if ([string]::IsNullOrWhiteSpace($BackupDirectory)) { Split-Path -Parent $targetFile } else { $BackupDirectory }
-    $backupPath = Join-Path $destBackupDir ("$(Split-Path -Leaf $targetFile).bak.$stamp")
+    $baseBackupPath = Join-Path $destBackupDir ("$(Split-Path -Leaf $targetFile).bak.$stamp")
+    $backupPath = $baseBackupPath
+    # Guard against same-second rotations overwriting an earlier pre-rotation backup containing original keys.
+    $bakIdx = 1
+    while (Test-Path -LiteralPath $backupPath -ErrorAction SilentlyContinue) {
+        $backupPath = "$baseBackupPath.$bakIdx"
+        $bakIdx++
+    }
 
     # Guard the actual disk write with PowerShell's native ShouldProcess (-WhatIf / -Confirm / -Force).
     if ($PSCmdlet.ShouldProcess($targetFile, "Backup to '$backupPath' and atomically rotate <machineKey> ($DecryptionAlg / $ValidationAlg)")) {

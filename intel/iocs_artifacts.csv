@@ -1,0 +1,209 @@
+Indicator,ArtifactType,Category,Context,Source
+C:\Windows\Temp\o_<6alnum>.txt,DropPathPattern,TempArtifact,"Command output redirect file from NemesIIS RCE (e.g., o_yavah0.txt, o_dc9a93.txt)",Huntress (Link 2) / watchTowr
+C:\Windows\Temp\nmx_<8hex>.txt,DropPathPattern,TempArtifact,NemesIIS command output redirect pattern,0x534c (Link 4)
+C:\Windows\Temp\nem_<8hex>.txt,DropPathPattern,TempArtifact,NemesIIS command output redirect pattern,0x534c (Link 4)
+C:\Windows\Temp\NEMFLAG_*,DropPathPattern,TempArtifact,"NemesIIS verification marker file (e.g., NEMFLAG_a8c5f8)",PwnDefend (Link 20)
+C:\Windows\Temp\KB<digits>.tmp,DropPathPattern,TempArtifact,NemesIIS staged temporary output file masquerading as KB update,Huntress (Link 2)
+C:\Windows\Temp\poc_nemesiis_rce.txt,DropPath,TempArtifact,Public PoC whoami output file,watchTowr Labs
+C:\Windows\SystemTemp\nemesis_url\main_<PID>.txt,DropPathPattern,TempArtifact,Unit 42 NemesIIS output staging path under SystemTemp,Palo Alto Unit 42
+C:\Windows\SystemTemp\ASPNET_Cache\iisexpress_worker.exe,DropPath,Cryptominer,YK toolkit / yk_aio.dll disguised XMRig miner drop path (also under %TEMP%\ASPNET_Cache),Blackfish (Link 1) / r3nzsec (Link 30)
+C:\Windows\Temp\H_<6hex>\*.txt,DropPathPattern,Ransomware,Sorry ransomware staging output directory,Palo Alto Unit 42
+C:\ProgramData\DeviceHealth_<10hex>\project.xml,DropPathPattern,Ransomware,Sorry ransomware self-deleting MSBuild CodeTaskFactory loader (runs FileEncryptor20.dll),Huntress (Link 2) / r3nzsec (Link 30)
+C:\ProgramData\DeviceHealth_<10hex>\payload.dat,DropPathPattern,Ransomware,Sorry ransomware AES-256-CBC encrypted payload,Huntress (Link 2) / r3nzsec (Link 30)
+C:\ProgramData\WinHost\winhost.exe,DropPath,Backdoor,"WinHost campaign persistent binary (also winhost.exe.new, whsvc.bat, whdl_curl.log)",Elastic (Link 11) / Lupovis
+C:\ProgramData\netsrv\netsvc.exe,DropPath,Cryptominer,Persistent cryptominer binary (also netsrv.exe),Huntress (Link 2) / WithSecure
+C:\ProgramData\xmllite\config.dat,DropPath,IIS-Module-Backdoor,"NEMESIIS_CORE native IIS module configuration directory (clean.ini, install_status.txt)",Kagias / Broadcom Symantec
+C:\ProgramData\MSAgent\npp.nzp,DropPath,Backdoor,Portable Notepad++ plugin side-loading archive (extracts to MSAgent\pl\npp_*\notepad++.exe),Lupovis Insights
+C:\ProgramData\MSAgent\pl\npp_*\notepad++.exe,DropPathPattern,Backdoor,"Side-loading Notepad++ host loading malicious plugin DLLs (ayalwt.dll, kjdaajlxp.dll, axfyti.dll)",Lupovis Insights
+C:\ProgramData\Microsoft\Windows\Caches\9f2c7a1e4b6d48c0a3e5f7b9d1c3e5a7\,DropPath,Backdoor,"c2py Python backdoor staging directory (p214e94.ps1, c2py_watch_4c8e5c05.ps1)",Broadcom Symantec
+C:\ProgramData\b\wx.exe,DropPath,Cryptominer,XMRig cryptominer dropped via inst178490.hta / p.ps1,Acronis TRU / watchTowr
+C:\ProgramData\winsvc.exe,DropPath,RAT,FleetAgent V8 RAT (v8agent.exe) persistence path,Acronis TRU / WithSecure
+C:\ProgramData\artx5v\,DropPath,PostEx,ARTEX campaign staging directory,DugganUSA / Microsoft (Link 29)
+C:\Windows\TEMP\EdgeComponentStaging\python-3.11.7-embed-amd64\pythonw.exe,DropPath,Backdoor,Embedded Python staging environment used by N-able-tracked campaign,N-able (via orjanj)
+C:\Windows\Temp\Chrome-2.exe,DropPath,Cryptominer,Chrome 1.9.6 XMRig miner + Go SSH/Postgres/Docker/ActiveMQ worm (-start -restart -c),pseudosu / r3nzsec (Link 30)
+C:\Windows\Temp\Chrome-111.exe,DropPath,Cryptominer,Cryptominer loader dropped from NemesIIS,Bitdefender Labs
+C:\Windows\System32\svchost.<5chars>.exe,DropPathPattern,Ransomware,Mallox / Weaxor ransomware masquerading as svchost,Bitdefender Labs / Kagias
+C:\Windows\Temp\zcj_sam.hiv,DropPath,CredentialAccess,Dumped SAM registry hive from DFIR_Radar fileless /a.aspx intrusion,DFIR_Radar (Link 26)
+C:\Windows\Temp\zcj_sys.hiv,DropPath,CredentialAccess,Dumped SYSTEM registry hive from DFIR_Radar fileless /a.aspx intrusion,DFIR_Radar (Link 26)
+C:\inetpub\temp\lsass.dmp,DropPath,CredentialAccess,LSASS memory dump staged inside inetpub temp directory,Lupovis Insights
+C:\Windows\Temp\cs_sync.exe,DropPath,PostEx,Post-ex sync binary paired with cs.out,DFIR_Radar (Link 26)
+C:\Windows\Temp\sync_status.exe,DropPath,Fileless-Loader,In-memory .NET loader binary,DFIR_Radar (Link 26)
+C:\Windows\Temp\gp.exe,DropPath,PrivEsc,GodPotato-NET4.exe staging filename,Huntress (Link 2)
+C:\Windows\Temp\nms_stage.exe,DropPath,Loader,NmsLoader / nms toolkit stage-2 binary,Blackfish (Link 1) / Huntress (Link 2)
+C:\Windows\Temp\s.b64,DropPath,Loader,Base64-encoded stage payload,Huntress (Link 2)
+C:\Windows\Temp\4e.exe,DropPath,Botnet,GX bot initial stage binary spawning TiWorkerrdy9.exe and WmiPrvSErdy9.exe,r3nzsec (Link 30)
+TiWorkerrdy9.exe,Filename,Botnet,GX bot persistent service binary,r3nzsec (Link 30)
+WmiPrvSErdy9.exe,Filename,Botnet,GX bot watchdog binary,r3nzsec (Link 30)
+conhoz.exe,Filename,Loader,Renamed upsupx3.exe FTP payload (MyTaska / nms_stage.exe),r3nzsec (Link 30) / WithSecure
+1hu1.exe,Filename,RAT,Gh0st RAT first-stage downloader,watchTowr Labs
+Online.dll,Filename,RAT,Gh0st RAT reflective DLL implant,watchTowr Labs
+m15.dll,Filename,MachineKey-Theft,Fileless in-memory .NET MachineKey stealer DLL,Huntress (Link 2) / SophosLabs
+yk_aio.dll,Filename,Fileless-Rootkit-Miner,In-memory IIS VirtualPathProvider rootkit + TLS XMRig miner,Blackfish (Link 1)
+godpotato_loader.exe,Filename,Loader,NmsLoader / GodPotato privilege escalation loader,Blackfish (Link 1)
+FileEncryptor20.dll,Filename,Ransomware,Sorry ransomware .NET encryptor appending .sorry extension,Huntress (Link 2) / r3nzsec (Link 30)
+RECOVERY INFORMATION.txt,Filename,Ransomware,Mallox / Weaxor ransomware recovery note (paired with .rox extension),ellishlomo (Link 3) / Kagias
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Temporary ASP.NET Files\*\preStartInitList.web,DropPathPattern,Persistence,ASP.NET pre-start init list modified by YK PHOENIX for injected type persistence,Palo Alto Unit 42
+C:\Windows\System32\drivers\HWAudioOs2Ec.sys,DropPath,BYOVD,"Abused WHQL-signed driver in WinWatchdog AV-killer chain (\\.\HWAudioX64, IOCTL 0x2248dc)",Acronis TRU / Kagias
+C:\Windows\System32\drivers\biontdrv.sys,DropPath,BYOVD,"Abused Paragon driver CVE-2025-0289 in WinWatchdog chain (\\.\BootRepair, IOCTL 0x222014)",Acronis TRU / Kagias
+C:\Windows\System32\drivers\BootRepair.sys,DropPath,BYOVD,Abused Lenovo signed BYOVD driver in WinWatchdog chain,Acronis TRU
+WinRing0x64.sys,Filename,BYOVD,Vulnerable kernel driver dropped by Chrome-2.exe / WithSecure XMRig miners,r3nzsec (Link 30) / WithSecure
+C:\Windows\Temp\biont_status.log,DropPath,BYOVD,WinWatchdog biontdrv.sys status log (paired with hwa_status.log),Acronis TRU / Kagias
+C:\Users\Public\nvm.exe,DropPath,Loader,Bitdefender-tracked dropper decoded from band.png,Bitdefender Labs
+C:\Users\Public\AGHelper_x64.exe,DropPath,PostEx,Field Effect post-exploitation utility dropped in Public,Field Effect
+C:\Users\Public\Music\rns.exe,DropPath,PostEx,Elastic-tracked post-ex payload in Users\Public\Music,Elastic Security Labs (Link 11)
+%TEMP%\.X<6hex>-u,DropPathPattern,Backdoor,"TdAgent dropped lock/temp artifact (e.g., .X19841f-u, .X83d322-u)",Arctic Wolf Labs
+Wolf.aspx,WebshellFilename,Webshell,Timestomped ASPX webshell (observed with 2008 mtime),Huntress (Link 2)
+_vti_<6hex>.aspx,WebshellPattern,Webshell,Masqueraded SharePoint FrontPage webshell naming pattern,Huntress (Link 2)
+w<8hex>.aspx,WebshellPattern,Webshell,Randomized hex ASPX webshell pattern,Huntress (Link 2) / Elastic (Link 11)
+settings_prod_*.aspx,WebshellPattern,Webshell,Masqueraded production settings ASPX webshell,Huntress (Link 2)
+nms_scheme_<6digits>.aspx,WebshellPattern,Webshell,"nms toolkit exploit probe / webshell path (e.g., /nms_scheme_315379.aspx)",PwnDefend (Link 10) / r3nzsec (Link 30)
+/a.aspx,WebshellPath,Fileless-Webshell,In-memory VirtualPathProvider route controlled via X-K and X-Op headers,DFIR_Radar (Link 26)
+sh.aspx,WebshellFilename,Webshell,Webshell written by srv.exe under Office Web Apps webroot (ARTEX Server C),Microsoft (Link 29)
+defauIt.aspx,WebshellFilename,RivalLockout-Webshell,Capital-I homoglyph of default.aspx (WinSxS rival lockout rename & webshell),Palo Alto Unit 42 / r3nzsec (Link 30)
+default_jsbg.ashx,WebshellFilename,Webshell,AES/XOR encrypted ASHX handler returning HTTP 404 with X-Correlation-ID and X-Cache,Field Effect
+default_kohb.ashx,WebshellFilename,Webshell,WithSecure-observed ASHX handler webshell,WithSecure W-Labs
+vnrr0x.aspx,WebshellFilename,Webshell,Encrypted .NET assembly loader (AES ECB key 7b8eeb584132631e),Ben Young (benyoungnz)
+s.aspx,WebshellFilename,Webshell,"Command execution webshell using Request(""c"") and cmd /c",Ben Young (benyoungnz)
+Core_v12161.aspx,WebshellFilename,Webshell,WithSecure-observed ASPX webshell,WithSecure W-Labs
+inject_memshell.aspx,WebshellFilename,Fileless-Webshell,In-memory webshell injector page,WithSecure W-Labs
+Nxploited.aspx,WebshellFilename,Webshell,"Webshell observed in 139-secrets campaign (also nx.aspx, nmx.aspx, ant.aspx)",Lupovis / SophosLabs
+.q7x,HandlerExtension,Webshell,Custom ASP.NET handler extension registered in web.config PageBuildProvider,Field Effect / SOCRadar
+X-Yk,HttpHeader,Wire-C2,"YK toolkit / yk_aio.dll response/control header (e.g., X-Yk: 97531)",r3nzsec (Link 30) / Blackfish (Link 1)
+x-yk-key,HttpHeader,Wire-C2,yk_aio.dll VirtualPathProvider authentication header,Blackfish (Link 1)
+X-C,HttpHeader,Wire-C2,"Command execution header used by IISniperBOF, YK toolkit, and nc.ps1 workers",benpturner (Link 17) / r3nzsec (Link 30) / Lupovis
+X-S,HttpHeader,Wire-C2,In-memory shell/stage control header used by IISniperBOF,benpturner (Link 17)
+X-F,HttpHeader,Wire-C2,File-read header used by YK toolkit to exfiltrate 6 Exchange web.config files,r3nzsec (Link 30)
+X-K,HttpHeader,Wire-C2,Fileless /a.aspx authentication key header (paired with X-Op),DFIR_Radar (Link 26)
+X-Op,HttpHeader,Wire-C2,Fileless /a.aspx operation header (paired with X-K),DFIR_Radar (Link 26)
+X-Marker,HttpHeader,Exploit-Marker,"Exploit verification response header (hackedhacked, nemesiis-7da35cfb, nemesiis-pwned, PWNED-*)",inversecos (Link 23) / r3nzsec (Link 30) / watchTowr / Lupovis
+X-Trace-Id,HttpHeader,Exploit-Marker,"Dominant post-patch exploit probe header (61-71% Dec 12-13, paired with Math.Pow(999,2))",Ben Young (benyoungnz)
+X-ATOUXL,HttpHeader,Exploit-Loader,Rotating 6-letter Sorry ransomware payload URL delivery header,r3nzsec (Link 30) / Lupovis
+X-XPRKPD,HttpHeader,Exploit-Loader,Rotating 6-letter Sorry ransomware payload URL delivery header (Dec 13),r3nzsec (Link 30)
+X-Jbwhir,HttpHeader,Exploit-Loader,Rotating 6-letter Sorry ransomware payload URL delivery header (data.js),r3nzsec (Link 30)
+X-VulTriggered,HttpHeader,Exploit-Marker,s_autogenKeys reflection check header (X-VulTriggered: True),watchTowr Labs
+X-NemesIIS,HttpHeader,Exploit-Marker,"NemesIIS PoC / GX bot exploit header (e.g., X-NemesIIS: 05a4da6d)",4ndr3w6 (Link 16) / r3nzsec (Link 30)
+X-Instance-Id,HttpHeader,Exploit-Marker,"nms toolkit tracking header (e.g., X-Instance-Id: d3f7a9c1e6b2)",r3nzsec (Link 30)
+X-Correlation-ID,HttpHeader,Wire-C2,"default_jsbg.ashx covert C2 header (e.g., ZT8kA2N8lF0rydJsXURN, paired with X-Cache)",Field Effect
+X-Auth-Version,HttpHeader,Wire-C2,NEMESIIS_CORE native IIS module HMAC control header (X-Auth-Version: 2 + X-Token/X-Nonce),Kagias
+X-NMSX,HttpHeader,Exploit-Marker,Lupovis-observed NemesIIS marker header (X-NMSX: NMSX),Lupovis Insights
+X-NxD,HttpHeader,Wire-C2,"Nx-zD / Lupovis secret-harvesting header (e.g., X-NxD: d6f85d2d)",Lupovis / Kagias
+X-Cmd,HttpHeader,Wire-C2,SharePoint / NemesIIS command execution header,Lupovis Insights
+/Q1fc8a9OCb7AsC6f/,UriPath,Wire-C2,"TdAgent C2 URI path prefix (wsGate, wsTunnel, httpsGate, poolGate)",Arctic Wolf Labs
+Services.wssecurity/x509cert,UriPath,Exploit-Exchange,Exchange EWS exploit path targeting Auth Certificate / NemesIIS RCE,Microsoft (Link 29)
+/WEB~1.CON,UriPath,Exploit-IIS2Bleed,8.3 shortname probe (404 followed by 206 Partial Content within 5 min = IIS2Bleed),MalwareBibleJP (Link 24) / Equixly
+NemesIIS-PoC,UserAgent,Scanner-Exploit,Public PoC and live exploit User-Agent string,PwnDefend (Link 10) / r3nzsec (Link 30)
+nemesiis-cve-2026-142748-scan,UserAgent,Scanner-Exploit,Automated NemesIIS internet scanner User-Agent,PwnDefend (Link 10)
+nemesiis-cve-2026-142748-c/1.0,UserAgent,Scanner-Exploit,GX bot / C-based NemesIIS exploit User-Agent,pseudosu / r3nzsec (Link 30) / Lupovis
+Mozilla/5.0 (NemesIIS),UserAgent,Scanner-Exploit,IISniper / NemesIIS scanner User-Agent,pseudosu / Lupovis
+nemesiis-go,UserAgent,Scanner-Exploit,"Go-based NemesIIS scanner/exploit User-Agent (also NemesIIS-Killworld-Go/1.0, NemesIIS-Key-Go/1.0)",r3nzsec (Link 30) / Wave 1
+NemesIIS-Enum,UserAgent,Scanner-Exploit,Secret-harvesting enumeration scanner User-Agent,r3nzsec (Link 30)
+NemesIIS-Scan/1.0,UserAgent,Scanner-Exploit,watchTowr-observed automated scanner User-Agent (also nemesiis-py),watchTowr Labs
+Chrome-<status>|<host>|<user>|...,UserAgentPattern,Wire-C2,Sorry ransomware GET /favicon.ico exfil/status beacon User-Agent,r3nzsec (Link 30)
+xmllite-installer/1.0,UserAgent,Exploit-Loader,NEMESIIS_CORE native IIS module installer User-Agent,Kagias / Wave 1
+iis2bleed-audit/2.0,UserAgent,Scanner-IIS2Bleed,IIS2Bleed (CVE-2026-145705) HTTP/2 range probe User-Agent,PrevidianCyber
+iis-scan/1.0,UserAgent,Scanner-Exploit,WinHost campaign IIS scanner User-Agent,Lupovis Insights
+HKLM\SOFTWARE\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeys,RegistryKey,MachineKey,DPAPI/LSA-protected auto-generated ASP.NET MachineKey registry hive (also Wow6432Node),Soroush Dalili (Link 22)
+HKU\<SID>\Software\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeyV4,RegistryKey,MachineKey,Per-AppPool-identity DPAPI-protected AutoGenKeyV4 blob (requires new AppPool to rotate),Soroush Dalili (Link 22)
+HKLM\SECURITY\Policy\Secrets\L$ASP.NETAutoGenKeysV4,RegistryKey,MachineKey,LSA secret backing ASP.NET AutoGenKeyV4 for SYSTEM/service identities,Soroush Dalili (Link 22)
+HKLM\SOFTWARE\Microsoft\.NETFramework\AppContext,RegistryKey,Mitigation-Or-Bypass,Registry override location for Switch.System.IO.UseLegacyPathHandling and patch-disable switches,Microsoft (Link 29) / TrustedSec
+Switch.System.CodeDom.Compiler.DoNotSanitizeCodeDomPragmaFileName,AppContextSwitch,PatchBypass-Risk,Compat switch that disables the Dec 8 CodeDOM pragma fix if set to true,TrustedSec
+Switch.System.Web.UseLegacySuspiciousPhysicalPathCheck,AppContextSwitch,PatchBypass-Risk,Compat switch that disables the Dec 8 physical-path fix if set to true,TrustedSec
+aspnet:UseLegacySuspiciousPhysicalPathCheck,AppSettingsKey,PatchBypass-Risk,web.config appSettings switch that disables the Dec 8 physical-path fix if set to true,TrustedSec
+HKCU\Software\Microsoft\Windows\CurrentVersion\Run\WinNetCacheSvc,RegistryKey,Persistence,TdAgent user-level Run key persistence,Arctic Wolf Labs
+HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\WinHost,RegistryKey,Persistence,WinHost campaign Run key persistence,Elastic Security Labs (Link 11)
+HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList,RegistryKey,DefenseEvasion,"Registry key used to hide rogue local admin accounts (e.g., nmsadm)",r3nzsec (Link 30)
+\Microsoft\Windows\DeviceHealth\D<id>,ScheduledTask,Ransomware,Sorry ransomware transient SYSTEM task executing MSBuild project.xml,Huntress (Link 2) / r3nzsec (Link 30)
+WinHostUpdate,ScheduledTask,Persistence,"WinHost campaign scheduled task (also WinHostBoot, WindowsTask)",Elastic Security Labs (Link 11)
+WinWatchdog,ScheduledTask,Persistence,"WinWatchdog BYOVD persistence task (also WinUpdate, WinComponent, ZV7HqjIjz5)",Acronis TRU / WithSecure
+WinNetCacheSvc,ScheduledTask,Persistence,TdAgent scheduled task (also WinNetCacheSvcBoot),Arctic Wolf Labs
+NmsRna*,ScheduledTaskPattern,Persistence,nms toolkit SYSTEM scheduled task pattern,r3nzsec (Link 30)
+MyTaska,ScheduledTask,Persistence,WithSecure-observed task launching upsupx3.exe / conhoz.exe,WithSecure W-Labs
+SysSh2,ScheduledTask,Persistence,DFIR_Radar post-exploitation persistence task,DFIR_Radar (Link 26)
+npp_<digits>,ScheduledTaskPattern,Persistence,Notepad++ plugin side-loading persistence task (also npp_<digits>m),Field Effect / Lupovis
+\pipe\GodPotato\pipe\epmapper,NamedPipe,PrivEsc,GodPotato / nms_potato named pipe impersonation indicator,r3nzsec (Link 30)
+Global\TdAgentSingleInstance,Mutex,Backdoor,TdAgent single-instance mutex,Arctic Wolf Labs
+Global\WinSingle,Mutex,PostEx,Huntress/BLuef0x27-documented NemesIIS post-ex mutex,Huntress / BLuef0x27
+RDP-3389,FirewallRule,Persistence,Firewall rule opened for rogue RDP access,Bitdefender Labs
+nmsadm,LocalAccount,Persistence,Hidden local Administrators/RDP rogue account created by nms toolkit,Palo Alto Unit 42 / r3nzsec (Link 30)
+svc_iis<6hex>,LocalAccountPattern,Persistence,Rogue local account pattern created after IIS compromise,Acronis TRU / Arctic Wolf
+svc32,LocalAccount,Persistence,Rogue local account created by WithSecure/Bitdefender-tracked intrusion,WithSecure / Bitdefender
+system32,LocalAccount,Persistence,Rogue local account masquerading as Windows system directory name,Bitdefender / Acronis TRU
+f4e108168be4ce56777edb841613b8a45675c25f28ad97f99d3d4cddc9ceb102,TLSCertPinSha256,Cryptominer,yk_aio.dll / YK toolkit pinned TLS server certificate SHA-256 (fake SNI cdn.cloudflare.net),Blackfish (Link 1) / r3nzsec (Link 30)
+b35ac438bde89af18b06d8d4ffcd0b34,PEImphash,RAT,Online.dll (Gh0st RAT) PE import hash (never use imphash on App_Web_*.dll),watchTowr Labs
+105f7d8ce9fbff578448024c75fc4d73,JA3,Backdoor,TdAgent sandbox TLS client JA3 fingerprint #1 (correlate with TdAgent C2s),Arctic Wolf Labs
+a09951366e2b924013b57afdbdf2a800,JA3,Backdoor,TdAgent sandbox TLS client JA3 fingerprint #2 (correlate with TdAgent C2s),Arctic Wolf Labs
+47beac7f46450d52f8cf6a3eada55954,JA3,Backdoor,TdAgent sandbox TLS client JA3 fingerprint #3 (correlate with TdAgent C2s),Arctic Wolf Labs
+2bdc3217650923502db688a1ed2aadfe,JA3,Backdoor,TdAgent sandbox TLS client JA3 fingerprint #4 (correlate with TdAgent C2s),Arctic Wolf Labs
+2aea7342444c53c1527babf339c505dc,JA3,Backdoor,TdAgent sandbox TLS client JA3 fingerprint #5 (correlate with TdAgent C2s),Arctic Wolf Labs
+IIS worker process loaded suspicious .NET assembly,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Possible IIS compromise,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Possible IIS web shell,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Suspicious behavior by Web server process,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Suspicious web shell detected,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Possible web server post-exploitation activity,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Possible web shell file and post-exploitation activity,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Possible web shell installation,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Potential human-operated malicious activity,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Process loaded suspicious .NET assembly,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Suspicious processes indicative of a web shell,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Suspicious w3wp.exe activity in Exchange,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Suspicious IIS worker process behavior,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Possible exploitation of Exchange Server vulnerabilities,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Possible exploitation of SharePoint server vulnerabilities,MDEAlertTitle,MicrosoftDefenderXDR,Official MDE IIS / NemesIIS alert title,Microsoft (Link 29)
+Attempt to run high privilege command detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Detected decoding of an executable using built-in certutil.exe tool,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Detected encoded executable in command line data,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Detected file download from a known malicious source,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Detected obfuscated command line,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Executable found running from a suspicious location,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Possible credential dumping detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Potential ASP.NET path-handling abuse detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Raw data download detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Suspicious Activity Detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Suspicious download using Certutil detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Suspicious PowerShell Activity Detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Suspicious PowerShell cmdlets executed,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Suspicious PowerShell execution detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Suspicious process executed,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Unusual process execution detected,DefenderForCloudAlertTitle,MicrosoftDefenderForCloud,Official Defender for Cloud alert title,Microsoft (Link 29)
+Exploit:Script/IISNemes.A!gen,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Exploit:Script/IISNemes.A!exchg,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Exploit:Script/IISNemes.A!sp,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Exploit:Script/IISNemes.BB,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Exploit:Script/IISNemes.BC,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Exploit:Script/IISNemes.BD,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Behavior:Win32/SuspSharePointInstance.G,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Behavior:Win32/SharePointLoadShell.G,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Exploit:Win32/IISMemLeak.BT,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Exploit:Script/IISLeak.A,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft (Link 29) / 0x534c (Link 6)
+Behavior:Win32/NemesIISBlobArtifacts.AA!nri,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft Defender 1.465.58.0 (Wave 1)
+Behavior:Win32/NemesIISUriArtifacts.C!nri,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft Defender 1.465.58.0 (Wave 1)
+Exploit:Python/CVE-2026-142748.A!dha,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft Defender 1.465.58.0 (Wave 1)
+Exploit:Python/CVE-2026-142748.B!dha,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft Defender 1.465.58.0 (Wave 1)
+Exploit:Python/CVE-2026-142748.C!dha,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft Defender 1.465.58.0 (Wave 1)
+Exploit:Python/CVE-2026-145705.FA!MTB,DefenderAVThreatName,MicrosoftDefenderAV,Defender Antivirus exploitation/behavior signature,Microsoft Defender 1.465.58.0 (Wave 1)
+IISAuthBypass,DefenderAVFamilyPrefix,MicrosoftDefenderAV,Defender AV family prefix for IIS authentication bypass detections,Microsoft (Link 29)
+WebGrease.Ext.dll,Filename,IIS-Module-Backdoor,Gzipped .NET HTTP module backdoor in web app bin/ executing param c via cmd.exe when header X-S: k7d2x is set,HoneyLabs
+X-S: k7d2x,HttpHeader,Wire-C2,Trigger header value for WebGrease.Ext.dll .NET HTTP module backdoor,HoneyLabs
+"Range: bytes=7886-,4096-",HttpHeader,Exploit-IIS2Bleed,Reverse-order multi-range HTTP/2 header captured live on IIS2Bleed probe (paired with iis2bleed-audit/2.0),PrevidianCyber
+Travel.dll,Filename,CobaltStrike,In-memory Cobalt Strike 4.4 beacon DLL observed in Bitdefender / Rapid7 telemetry,Bitdefender CSV / Rapid7
+/Swagger/Display/ver2/,UriPath,CobaltStrike,Cobalt Strike Malleable C2 URI prefix (also /Swagger/Define/ver2/ on 38.33.137.165:21053),Bitdefender CSV
+grs.exe -cmd,CliMarker,PostEx,Post-exploitation CLI execution marker observed in Cynet telemetry,Cynet
+win_upd.aspx,WebshellFilename,Webshell,HarfangLab Case #3 ASPX webshell returning output inside decoy PNG,HarfangLab TRR261201
+echo HG[0-9a-f]{8} && whoami,CliCanaryRegex,Exploit-Canary,Command-line RCE verification canary from SigmaHQ PR #6748,SigmaHQ PR #6748
+Exploit:Script/SuspVbBreakOut.A,DefenderAVThreatName,MicrosoftDefenderAV,Microsoft Defender AV VB CodeDOM breakout signature documented in Equixly analysis,Equixly / Microsoft
+0xe2204a0869ace9db931fb79730ae9fa867a67de8,EthereumContract,EtherHiding-C2,Ethereum smart contract storing NemesIIS Python C2 config queried via public RPCs,SophosLabs CSV / Darktrace / N-able
+0x9273d0f83E040300d0AF2CCd6e36d80626ee844e,EthereumWallet,EtherHiding-C2,Ethereum wallet address associated with EtherHiding smart contract C2,SophosLabs CSV
+45vB6hRbm3YSVuTZDmWSyLX9RM83gYNwx4oopv84E8jVXNoVD15cANM1uw31xJ2i6f9vup8nvyHWjD8rrTAoeuUxVA8qGYF,MoneroWallet,Cryptominer,Shared Monero wallet extracted from Divert Cloud 187-victim C2 panel counter-recon,Divert Cloud
+/(X(A))/<seg>/ssssss/..?,UriPattern,Exploit-CVE-2026-105519,Cookieless path/query desync probe pattern (UlpCleanAndCopyUrlByType stale query offset),Nuclei PR #18386 / Equixly
+hcons-agent,MalwareMarker,Backdoor,HarfangLab-tracked vmware.exe backdoor family marker,HarfangLab TRR261201
+w01cf.exe,Filename,Cryptominer,Acronis TRU observed XMRig miner drop filename (paired with exi6jlu.exe webshell writer),Acronis TRU
+exi6jlu.exe,Filename,Webshell,Acronis TRU observed webshell writer drop filename,Acronis TRU
+rs_pool_000.exe,Filename,Tunneling,Reverse SOCKS proxy binary hosted on 84.32.70.155:23457 (paired with rs_32efff721d97.exe),SophosLabs CSV
+Privcalc.dll,Filename,PostEx,Payload DLL hosted as up.bin on 103.142.212.35,SophosLabs CSV
+vncutil64.exe,Filename,PostEx,"Remote access / post-ex binary hosted on hsstandup.com (paired with dlllhost.exe, app_windows_amd64.exe)",SophosLabs CSV / Cisco Talos
+dlllhost.exe,Filename,PostEx,Typosquatted dllhost binary hosted on cloud.hello-guitar.com,SophosLabs CSV
+credscan6.ps1,Filename,CredentialAccess,"HarfangLab Case credential-scanning PowerShell script (paired with p-19.ps1, 0zkly4.ps1, nj8ao4.ps1)",HarfangLab TRR261201 / SophosLabs
+s5b.dll,Filename,Backdoor,"SOCRadar global campaign implant DLL (also nso_s5b.dll, nso_s2.dll, nso_s4.dll, nso_s5.dll, cs26.exe, vcshell.jsp)",SOCRadar
+cs26.exe,Filename,Backdoor,SOCRadar global campaign executable payload,SOCRadar
+vcshell.jsp,WebshellFilename,Webshell,SOCRadar campaign cross-platform JSP webshell,SOCRadar

@@ -56,7 +56,7 @@
 
 .PARAMETER OutputRoot
     Directory where the temporary staging folder and default .zip archive are created.
-    Environment variables are expanded automatically. Default: '$env:ProgramData\NemesIIS_IR'.
+    Environment variables are expanded automatically. Default: '$env:SystemRoot\Temp\NemesIIS_IR' (C:\Windows\Temp\NemesIIS_IR).
 
 .PARAMETER ZipPath
     Optional explicit file path for the output .zip archive. Must not be located inside the
@@ -90,12 +90,12 @@
 
 .EXAMPLE
     # Local elevated Windows PowerShell:
-    .\Export-EventLogsCsv.ps1 -SinceDate 2026-12-08 -IncludeSecurityLog -ZipPath C:\ProgramData\events.zip
+    .\Export-EventLogsCsv.ps1 -SinceDate 2026-12-08 -IncludeSecurityLog -ZipPath C:\Windows\Temp\NemesIIS_IR\events.zip
 #>
 [CmdletBinding()]
 param(
     [string]$SinceDate = '2026-12-08T00:00:00Z',
-    [string]$OutputRoot = (Join-Path $env:ProgramData 'NemesIIS_IR'),
+    [string]$OutputRoot = (Join-Path $env:SystemRoot 'Temp\NemesIIS_IR'),
     [string]$ZipPath,
     [int]$MaxZipSizeMB = 100,
     [switch]$IncludeSecurityLog,
@@ -347,7 +347,7 @@ if ($null -eq $sinceUtc) {
     exit 1
 }
 
-# Build a UTC-stamped staging directory under OutputRoot (expanding env vars such as %ProgramData%).
+# Build a UTC-stamped staging directory under OutputRoot (expanding env vars such as %SystemRoot%).
 $utcStamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd_HHmmssZ')
 $expandedOutputRoot = [Environment]::ExpandEnvironmentVariables($OutputRoot)
 if (-not (Test-Path -LiteralPath $expandedOutputRoot -ErrorAction SilentlyContinue)) {
@@ -499,8 +499,8 @@ if ($SkipEventLogs) {
                 # Valid channel with 0 matching events since SinceDate -> clean 0-row status, NEVER CollectionErrors.csv
                 Write-Utf8Csv -Rows @() -Path $destCsv -Headers $evHeaders
                 Add-StatusRecord -Category 'EventLogs' -Target $ch.LogName -Status 'CompletedZeroEvents' -Count 0 -Detail 'No events since SinceDate'
-            } elseif ($errMsg -match 'could not be found|does not exist|not found') {
-                # Optional channel (e.g., IIS-Configuration/Operational on non-IIS hosts) is absent -> status only.
+            } elseif ($errMsg -match '(?i)could not be found|does not exist|not found|not an event log|no event log|is disabled|channel.*disabled' -or (-not $ch.Required -and $_.FullyQualifiedErrorId -match 'NoMatchingEventsFound|GetEventLog|EventLogNotFound')) {
+                # Optional channel (e.g., IIS-Configuration/Operational disabled/absent on stock WS2019) -> status only, 0 errors.
                 Add-StatusRecord -Category 'EventLogs' -Target $ch.LogName -Status 'ChannelAbsent' -Count 0 -Detail $errMsg
             } elseif ($errMsg -match 'unauthorized|access is denied|privilege') {
                 # Insufficient privilege (e.g., Security log without admin/SYSTEM) -> log in both status and errors.
@@ -586,6 +586,8 @@ Write-Output "ZipPath          : $resolvedZipPath"
 Write-Output "ZipSizeMB        : $zipMB ($zipBytes bytes)"
 Write-Output "ZipSha256        : $zipSha256"
 Write-Output "ZipSha256Sidecar : $zipShaSidecarPath"
+Write-Output "LiveResponsePull : getfile `"$resolvedZipPath`""
+Write-Output "FalconRtrPull    : get `"$resolvedZipPath`""
 Write-Output "StagedFiles      : $($hashRows.Count) | Errors: $($script:CollectionErrors.Count)"
 Write-Output "ElapsedSeconds   : $([Math]::Round($script:AcquireStopwatch.Elapsed.TotalSeconds, 2))"
 Write-Output '------------------------------------------------------------------------'

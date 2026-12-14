@@ -586,7 +586,14 @@ function Set-WebConfigMitigationXml {
     $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
     foreach ($plan in $filePlans.Values) {
         $destBackupDir = if ([string]::IsNullOrWhiteSpace($BackupDirectory)) { Split-Path -Parent $plan.Path } else { $BackupDirectory }
-        $backupPath = Join-Path $destBackupDir ("$(Split-Path -Leaf $plan.Path).bak.$stamp")
+        $baseBackupPath = Join-Path $destBackupDir ("$(Split-Path -Leaf $plan.Path).bak.$stamp")
+        $backupPath = $baseBackupPath
+        # Guard against same-second runs (or same-filename targets sharing -BackupDir) overwriting an earlier backup.
+        $bakIdx = 1
+        while (Test-Path -LiteralPath $backupPath -ErrorAction SilentlyContinue) {
+            $backupPath = "$baseBackupPath.$bakIdx"
+            $bakIdx++
+        }
         $summary = ($plan.Changes -join ', ')
 
         # Guard each file write with ShouldProcess (-WhatIf / -Confirm / -Force).

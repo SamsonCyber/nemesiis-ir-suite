@@ -28,7 +28,8 @@
       2. Queries five targeted Windows Event Log channels via Get-WinEvent -FilterHashtable
          (requesting 2,001 events per channel so any truncation at the 2,000-event cap is detected):
            a. Application (Event IDs 1316, 1309, 1315, 1000)
-           b. System, provider Microsoft-Windows-WAS (Event IDs 5011, 5002, 5009)
+           b. System (Event IDs 5011, 5002, 5009, 7045; post-filtered by ProviderName matching
+              WAS or Service Control Manager so localized Windows builds never miss WAS crashes)
            c. Microsoft-Windows-PowerShell/Operational (Event ID 4104, optional)
            d. Windows PowerShell (Event IDs 400, 600, optional)
            e. Security (Event IDs 4688, 4663, optional; requires Admin/SYSTEM and audit policies)
@@ -358,10 +359,12 @@ function Invoke-Check02EventLogs {
     $deniedChannels = 0
 
     # Step 1: Define the 5 targeted Event Log queries (core IIS/ASP.NET channels are required;
-    # PowerShell and Security channels are optional because they depend on logging/privilege settings)
+    # PowerShell and Security channels are optional because they depend on logging/privilege settings).
+    # Why omit ProviderName on System: querying by Id only and post-filtering ProviderName prevents
+    # localized Windows builds from missing Microsoft-Windows-WAS crash events while also capturing SCM 7045.
     $queries = @(
         @{ Log = 'Application'; Ids = @(1316, 1309, 1315, 1000); Provider = $null; Optional = $false },
-        @{ Log = 'System'; Ids = @(5011, 5002, 5009); Provider = 'Microsoft-Windows-WAS'; Optional = $false },
+        @{ Log = 'System'; Ids = @(5011, 5002, 5009, 7045); Provider = $null; Optional = $false },
         @{ Log = 'Microsoft-Windows-PowerShell/Operational'; Ids = @(4104); Provider = $null; Optional = $true },
         @{ Log = 'Windows PowerShell'; Ids = @(400, 600); Provider = $null; Optional = $true },
         @{ Log = 'Security'; Ids = @(4688, 4663); Provider = $null; Optional = $true }
@@ -381,8 +384,17 @@ function Invoke-Check02EventLogs {
     $psNemesPayloadRegex = '(?i)' + ('NEME' + 'SIIS') + '[^\r\n]{0,120}(RCE|CMD-BEGIN|ENDNMSS|HttpContext|Shared\s+Sub\s+New|FromBase64String|DownloadString|WebClient|Invoke-Expression)'
     # Assemble the AMSI scan-buffer API name dynamically for the same anti-self-trigger reason
     $amsiNeedle = 'AmsiScan' + 'Buffer'
-    # Self-exclusion regex recognizing function/script identifiers from this IR suite so prior triage runs never cause self-hits in Event 4104
-    $selfBlockRegex = '(?i)(Invoke-Check0[1-8]\w*|Check-(PatchAndReboot|EventLogs|IISLogs|NetworkAndC2|TempAndDrops|CompiledAspNet|WebrootsAndDlls|MachineKeyAndPostEx)|Export-(EventLogsCsv|IISAndHttpErrLogs|AspNetConfigsAndCompiled)|Collect-EvidenceBundle|Run-AllTriageChecks|Set-AspNetNemesIISMitigation|New-AspNetMachineKey|Generate-MachineKey|nemesiis_ir_suite|NemesIIS_IR|02-EventLogs|New-CheckResult|MaliciousSha256Catalog|Read-CompiledXmlText|Save-XmlDocumentAtomic|hasWinSxSTraversal|hasVbBreakout|fastPrefilterRegex|uniqueW3c)'
+    # Hardened self-exclusion patterns: an attacker comment like "# Check-EventLogs.ps1" alone NEVER bypasses 4104 detection.
+    # Exclusion requires EITHER (4104 script path matches a suite .ps1 filename AND text has >= 1 internal suite symbol)
+    # OR (text contains >= 2 distinct internal suite symbols).
+    $suiteScriptPathRegex = '(?i)(^|\\)(Check-(PatchAndReboot|EventLogs|IISLogs|NetworkAndC2|TempAndDrops|CompiledAspNet|WebrootsAndDlls|MachineKeyAndPostEx)|Export-(EventLogsCsv|IISAndHttpErrLogs|AspNetConfigsAndCompiled)|Collect-EvidenceBundle|Run-AllTriageChecks|New-AspNetMachineKey|Set-AspNetNemesIISMitigation)\.ps1$'
+    $suiteInternalSymbolPatterns = @(
+        'New-CheckResult',
+        'Write-ChecklistOutput',
+        'MaliciousSha256Catalog',
+        'Read-CompiledXmlText',
+        'Invoke-Check0[1-8]'
+    )
 
     # Step 3: Initialize burst/cluster trackers and per-channel event cap (2,000 events)
     $e1316IpBuckets = @{}
@@ -443,6 +455,10 @@ function Invoke-Check02EventLogs {
 
         # Step 5: Inspect each returned event record according to its Event ID
         foreach ($ev in $evList) {
+            # Post-filter System channel by ProviderName (WAS or Service Control Manager) so localized builds never miss WAS crashes
+            if ($q.Log -eq 'System' -and [string]$ev.ProviderName -notmatch '(?i)WAS|Service Control Manager') {
+                continue
+            }
             # Fall back to joining raw XML event properties when the formatted Message string is unavailable
             $text = [string]$ev.Message
             if ([string]::IsNullOrEmpty($text) -and $null -ne $ev.Properties) {
@@ -520,7 +536,21 @@ function Invoke-Check02EventLogs {
                 }
                 { $_ -in 5011, 5002, 5009 } {
                     # WAS worker process crash/rapid-fail events grouped by 1-minute bucket (evaluated at >= 3 buckets below)
-                    [void]$wasCrashBuckets.Add("WAS|$minBucket")
+                    if ([string]$ev.ProviderName -match '(?i)WAS') {
+                        [void]$wasCrashBuckets.Add("WAS|$minBucket")
+                    }
+                }
+                7045 {
+                    # Service Control Manager 7045 (New Service Installed): catch NemesIIS BYOVD drivers and actor service drops
+                    if ([string]$ev.ProviderName -match '(?i)Service Control Manager') {
+                        if ($text -match '(?i)(HWAudioOs2Ec|biontdrv|BootRepair|WinHost|WinNetCacheSvc|netsvc|xmllite|DeviceHealth_|\\Windows\\Temp\\|\\SystemTemp\\|\\Users\\Public\\|svchost\.[a-z0-9]{5}\.exe)') {
+                            $positives.Add("System EID 7045: Suspicious NemesIIS/BYOVD service installed at $tsUtc")
+                            $evidence.Add([PSCustomObject]@{ Log = 'System'; Id = 7045; TimeUtc = $tsUtc; Detail = ($text.Substring(0, [Math]::Min(120, $text.Length))) })
+                        } elseif ($text -match '(?i)(WinRing0|cmd(\.exe)?\s+/c|powershell(\.exe)?\s+.*(-enc|-encodedcommand|downloadstring|\biex\b))') {
+                            $probables.Add("System EID 7045: Suspicious scripted or WinRing0 service installed at $tsUtc")
+                            $evidence.Add([PSCustomObject]@{ Log = 'System'; Id = 7045; TimeUtc = $tsUtc; Detail = ($text.Substring(0, [Math]::Min(120, $text.Length))) })
+                        }
+                    }
                 }
                 4688 {
                     # Security 4688 (Process Creation):
@@ -562,9 +592,15 @@ function Invoke-Check02EventLogs {
                 }
                 { $_ -in 4104, 400, 600 } {
                     # PowerShell Script Block (4104) & Engine Lifecycle (400/600):
-                    # First skip our own IR suite's script blocks and script paths so running triage never self-triggers.
+                    # Hardened self-exclusion: require EITHER (4104 Path matches a suite script AND >= 1 internal symbol)
+                    # OR (>= 2 distinct internal suite symbols), so an attacker comment like "# Check-EventLogs.ps1" never bypasses detection.
                     $scriptPath4104 = if ($ev.Id -eq 4104 -and $null -ne $ev.Properties -and $ev.Properties.Count -ge 5) { [string]$ev.Properties[4].Value } else { '' }
-                    if ($text -match $selfBlockRegex -or $scriptPath4104 -match '(?i)(Check-(PatchAndReboot|EventLogs|IISLogs|NetworkAndC2|TempAndDrops|CompiledAspNet|WebrootsAndDlls|MachineKeyAndPostEx)|Export-(EventLogsCsv|IISAndHttpErrLogs|AspNetConfigsAndCompiled)|Collect-EvidenceBundle|Run-AllTriageChecks|New-AspNetMachineKey|Set-AspNetNemesIISMitigation)') {
+                    $distinctSymHits = 0
+                    foreach ($symPat in $suiteInternalSymbolPatterns) {
+                        if ($text -match "(?i)\b$symPat") { $distinctSymHits++ }
+                    }
+                    $isSuiteBlock = (($scriptPath4104 -match $suiteScriptPathRegex) -and ($distinctSymHits -ge 1)) -or ($distinctSymHits -ge 2)
+                    if ($isSuiteBlock) {
                         continue
                     }
                     # Flag MachineKey reflection, NemesIIS payload execution context, or AMSI memory-patching chains as Positive

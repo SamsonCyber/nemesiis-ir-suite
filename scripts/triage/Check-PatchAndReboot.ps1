@@ -41,6 +41,11 @@
            - TrustedSec's 3 patch-disable compatibility switches that silently re-open
              CVE-2026-142748 even on patched servers.
 
+      8. Collects read-only informational advisories (never escalating clean/patched hosts) for
+         IIS2Bleed HTTP.sys protocol / NTFS 8dot3name settings (EnableHttp2Tls,
+         EnableHttp2Cleartext, EnableHttp3, NtfsDisable8dot3NameCreation) and CVE-2026-105519
+         web.config exposure context (mode="Forms", <location>, <deny users="?">).
+
     EXACT LOCATIONS & APIS READ
       - Services: W3SVC (via Get-Service)
       - Registry (read-only):
@@ -50,6 +55,8 @@
           HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired
           HKLM\SYSTEM\CurrentControlSet\Control\Session Manager (PendingFileRenameOperations)
           HKLM\SOFTWARE\Microsoft\.NETFramework\AppContext (explicit 64-bit and 32-bit views)
+          HKLM\SYSTEM\CurrentControlSet\Services\HTTP\Parameters (EnableHttp2Tls, EnableHttp2Cleartext, EnableHttp3)
+          HKLM\SYSTEM\CurrentControlSet\Control\FileSystem (NtfsDisable8dot3NameCreation)
       - WMI / CIM (read-only): Win32_QuickFixEngineering (Get-HotFix), Win32_OperatingSystem
       - Processes (read-only): Get-Process -Name w3wp (StartTime and PID only)
       - Files (read-only, FileShare.ReadWrite):
@@ -161,6 +168,16 @@ $ProgressPreference = 'SilentlyContinue'
 # Track total execution time and enforce a floor of 30 seconds on the runtime budget
 $script:Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:MaxRuntime = [Math]::Max(30, $MaxRuntimeSeconds)
+
+function Test-BudgetExceeded {
+    <#
+    .SYNOPSIS
+        Checks whether the script has reached its soft runtime budget (leaving a small
+        margin to print the verdict and optional JSON cleanly).
+    #>
+    # Reserve 5 seconds before MaxRuntime so output and optional JSON export complete cleanly
+    return ($script:Stopwatch.Elapsed.TotalSeconds -ge ($script:MaxRuntime - 5))
+}
 
 function Resolve-CommaSeparatedList {
     <#
@@ -314,6 +331,7 @@ function Get-IisApplicationHostInfo {
         if ($null -ne $sites) {
             $info.SiteCount = $sites.Count
             foreach ($site in $sites) {
+                if (Test-BudgetExceeded) { break }
                 $siteName = $site.GetAttribute('name')
                 $siteId = $site.GetAttribute('id')
                 $siteLog = $site.SelectSingleNode('logFile')
@@ -484,11 +502,12 @@ function Invoke-Check01PatchAndReboot {
         [string[]]$SystemWebOverrides,
         [string[]]$WebRoots = @()
     )
-    # Initialize evidence collector, default status/coverage, and list of exposure findings ($notes)
+    # Initialize evidence collector, default status/coverage, exposure findings ($notes), and info-only $advisories
     $evidence = New-Object 'System.Collections.Generic.List[object]'
     $coverage = 'Verified'
     $status = 'Clear'
     $notes = New-Object 'System.Collections.Generic.List[string]'
+    $advisories = New-Object 'System.Collections.Generic.List[string]'
 
     try {
         # Step 1: Determine whether IIS is present on the host (or mocked via test seams)
@@ -517,17 +536,28 @@ function Invoke-Check01PatchAndReboot {
             }
         } catch {}
 
-        # Supplement WMI hotfixes with Component Based Servicing (CBS) package names containing KBxxxxxx
+        # Supplement WMI hotfixes with Component Based Servicing (CBS) package names containing KBxxxxxx.
+        # Why track $cbsAccessDenied: Non-admin runs cannot enumerate CBS\Packages and must report Partial
+        # coverage instead of falsely claiming a Dec 10 OOB KB is missing.
+        $cbsAccessDenied = $false
         try {
             $cbsPath = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
             if (Test-Path -LiteralPath $cbsPath -ErrorAction SilentlyContinue) {
-                Get-ChildItem -LiteralPath $cbsPath -ErrorAction SilentlyContinue | ForEach-Object {
+                Get-ChildItem -LiteralPath $cbsPath -ErrorAction Stop | ForEach-Object {
                     if ($_.PSChildName -match '(KB\d{6,8})') {
                         [void]$installedKbs.Add($Matches[1].ToUpperInvariant())
                     }
                 }
             }
-        } catch {}
+        } catch [System.UnauthorizedAccessException], [System.Security.SecurityException] {
+            $cbsAccessDenied = $true
+            $coverage = 'Partial'
+        } catch {
+            if ($_.Exception.Message -match '(?i)access.*denied|unauthorized|requested registry access is not allowed') {
+                $cbsAccessDenied = $true
+                $coverage = 'Partial'
+            }
+        }
 
         # Step 4: Determine which System.Web.dll paths to inspect (x64 & x86, .NET v4.0 and v2.0/3.5)
         $sysWebPaths = if ($SystemWebOverrides.Count -gt 0) {
@@ -663,8 +693,37 @@ function Invoke-Check01PatchAndReboot {
             $osPatchVia = "post-Dec-10 superseding http.sys ($httpSysVer, written $($httpSysWriteUtc.ToString('yyyy-MM-dd')))"
         }
         if ($SystemWebOverrides.Count -eq 0 -and -not $osPatchOk -and -not $eolOs) {
-            $notes.Add("Dec 10 OOB IIS KB (CVE-2026-105519 / http.sys) not detected via HotFix/CBS and http.sys ($httpSysVer) predates 2026-12-10 (OS $build.$ubr)")
+            if ($cbsAccessDenied) {
+                # Why: When CBS registry is unreadable (non-admin), avoid a false-Probable missing-KB alarm;
+                # downgrade Coverage to Partial and emit an explicit advisory to re-run elevated.
+                $coverage = 'Partial'
+                $advisories.Add("CBS registry unreadable (non-admin); Dec 10 OOB IIS KB unverified via CBS (http.sys $httpSysVer; re-run elevated)")
+            } else {
+                $notes.Add("Dec 10 OOB IIS KB (CVE-2026-105519 / http.sys) not detected via HotFix/CBS and http.sys ($httpSysVer) predates 2026-12-10 (OS $build.$ubr)")
+            }
         }
+
+        # Step 6b: Read-only advisory check for IIS2Bleed context (HTTP.sys HTTP/2/3 switches and NTFS 8dot3name setting).
+        # Why informational-only: Default Windows settings do not prove compromise or missing patches on patched hosts.
+        $http2TlsVal = 'Default(Enabled)'
+        $http2ClearVal = 'Default(Enabled)'
+        $http3Val = 'Default'
+        $ntfs8dot3Val = 'Unset'
+        try {
+            $httpAdvParams = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\HTTP\Parameters' -ErrorAction SilentlyContinue
+            if ($null -ne $httpAdvParams) {
+                if ($null -ne $httpAdvParams.EnableHttp2Tls) { $http2TlsVal = [string]$httpAdvParams.EnableHttp2Tls }
+                if ($null -ne $httpAdvParams.EnableHttp2Cleartext) { $http2ClearVal = [string]$httpAdvParams.EnableHttp2Cleartext }
+                if ($null -ne $httpAdvParams.EnableHttp3) { $http3Val = [string]$httpAdvParams.EnableHttp3 }
+            }
+        } catch {}
+        try {
+            $fsParams = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'NtfsDisable8dot3NameCreation' -ErrorAction SilentlyContinue
+            if ($null -ne $fsParams -and $null -ne $fsParams.NtfsDisable8dot3NameCreation) {
+                $ntfs8dot3Val = [string]$fsParams.NtfsDisable8dot3NameCreation
+            }
+        } catch {}
+        $advisories.Add("IIS2Bleed context: EnableHttp2Tls=$http2TlsVal, EnableHttp2Cleartext=$http2ClearVal, EnableHttp3=$http3Val, NtfsDisable8dot3NameCreation=$ntfs8dot3Val")
 
         # Step 7: Reboot & stale-worker check.
         # Why: Kernel-mode http.sys and loaded .NET GAC/native images are NOT unloaded by iisreset alone;
@@ -786,6 +845,7 @@ function Invoke-Check01PatchAndReboot {
             'Microsoft.NET\Framework\v2.0.50727\Config\machine.config',
             'Microsoft.NET\Framework\v2.0.50727\Config\web.config'
         )) {
+            if (Test-BudgetExceeded) { $coverage = 'Partial'; break }
             # Read each existing global .NET config file with FileShare.ReadWrite
             $fwCfgPath = Join-Path $env:SystemRoot $fwRel
             if (Test-Path -LiteralPath $fwCfgPath -ErrorAction SilentlyContinue) {
@@ -813,14 +873,21 @@ function Invoke-Check01PatchAndReboot {
             }
         }
 
-        # Step 10: Scan each discovered IIS site webroot's web.config for mitigations, typos, and patch-disable switches
+        # Step 10: Scan each discovered IIS site webroot's web.config for mitigations, typos, patch-disable switches,
+        # and read-only CVE-2026-105519 exposure context (FormsAuth / <location> / <deny users="?">).
+        $formsAuthConfigCount = 0
+        $locationDenyAnonConfigCount = 0
         foreach ($wr in $WebRoots) {
+            if (Test-BudgetExceeded) { $coverage = 'Partial'; break }
             $wcPath = Join-Path $wr 'web.config'
             if (Test-Path -LiteralPath $wcPath -ErrorAction SilentlyContinue) {
                 $rawWc = Read-TextFileShared -Path $wcPath
                 if ($null -ne $rawWc) {
                     # Strip XML comments before scanning so commented-out blocks/examples never cause false positives
                     $cleanWc = [regex]::Replace($rawWc, '(?s)<!--.*?-->', '')
+                    # Track purely informational CVE-2026-105519 exposure context (never escalates clean/patched hosts)
+                    if ($cleanWc -match '(?is)<authentication[^>]*\bmode\s*=\s*["'']Forms["'']') { $formsAuthConfigCount++ }
+                    if (($cleanWc -match '(?is)<location\b') -or ($cleanWc -match '(?is)<deny[^>]*\busers\s*=\s*["'']\?["'']')) { $locationDenyAnonConfigCount++ }
                     # Detect Microsoft Link #29 blog [IO] literal typo without falsely counting it as mitigated
                     if ($cleanWc -match '(?i)Switch\.System\.\[IO\]\.UseLegacyPathHandling') { $ioTypoDetectedCount++ }
                     # Check AppContext overrides, appSettings switch, targetFramework >= 4.6.2 (disables legacy path handling by default), and urlLinePragmas=false
@@ -882,16 +949,45 @@ function Invoke-Check01PatchAndReboot {
             IoBracketTypoCount    = $ioTypoDetectedCount
         })
 
+        if ($formsAuthConfigCount -gt 0 -or $locationDenyAnonConfigCount -gt 0) {
+            $advisories.Add("CVE-2026-105519 context: web.config FormsAuth=$formsAuthConfigCount, Location/DenyAnon=$locationDenyAnonConfigCount (advisory only)")
+        }
+        # Record structured informational advisory object (Classification=Benign keeps it out of alert Top Evidence while preserving JSON telemetry)
+        $evidence.Add([PSCustomObject]@{
+            Type                        = 'HttpSysAndExposureAdvisory'
+            Classification              = 'Benign'
+            CbsAccessDenied             = $cbsAccessDenied
+            EnableHttp2Tls              = $http2TlsVal
+            EnableHttp2Cleartext        = $http2ClearVal
+            EnableHttp3                 = $http3Val
+            NtfsDisable8dot3NameCreation = $ntfs8dot3Val
+            FormsAuthConfigs            = $formsAuthConfigCount
+            LocationOrDenyAnonConfigs   = $locationDenyAnonConfigCount
+        })
+
         # Step 12: Assign final verdict (Probable for any exposure gap; Clear if all patch, reboot, and switch checks pass)
+        $advisorySuffix = if ($advisories.Count -gt 0) { " | Advisory: $($advisories -join '; ')" } else { '' }
         if ($notes.Count -gt 0) {
             $status = 'Probable'
-            $why = ($notes -join ' | ') + " ($mitigationDetail)"
+            $why = ($notes -join ' | ') + " ($mitigationDetail)$advisorySuffix"
             $meaning = 'Exposure gap, ineffective mitigation ([IO] typo / urlLinePragmas=true), or unverified System.Web.dll binary (not proof of active compromise). Apply Dec 8 .NET + Dec 10 OOB OS updates, fix ineffective mitigation switches, and perform a full OS reboot (iisreset alone does not unload vulnerable binaries).'
         } else {
             $status = 'Clear'
-            $osViaStr = if ($SystemWebOverrides.Count -gt 0) { 'System.Web.dll mock overrides verified' } else { $osPatchVia }
-            $why = "OS $build.$ubr, $checkedDllCount System.Web.dll path(s) meet Dec 8 minimum versions, $osViaStr, and no pending reboot detected ($mitigationDetail)."
-            $meaning = 'Patch and reboot baseline meets NemesIIS / CVE-2026-105519 / IIS2Bleed fixed levels.'
+            $osViaStr = if ($SystemWebOverrides.Count -gt 0) {
+                'System.Web.dll mock overrides verified'
+            } elseif (-not [string]::IsNullOrWhiteSpace($osPatchVia)) {
+                $osPatchVia
+            } elseif ($cbsAccessDenied) {
+                'Dec 10 OOB KB unverified (CBS access denied; re-run elevated)'
+            } else {
+                'OS baseline checked'
+            }
+            $why = "OS $build.$ubr, $checkedDllCount System.Web.dll path(s) meet Dec 8 minimum versions, $osViaStr, and no pending reboot detected ($mitigationDetail).$advisorySuffix"
+            $meaning = if ($cbsAccessDenied) {
+                'System.Web.dll meets Dec 8 fixed levels, but CBS registry was unreadable (Coverage=Partial); re-run elevated to confirm Dec 10 OOB IIS KB.'
+            } else {
+                'Patch and reboot baseline meets NemesIIS / CVE-2026-105519 / IIS2Bleed fixed levels.'
+            }
         }
     } catch {
         # Never crash headless Live Response / RTR sessions; mark Coverage=Partial so analysts verify manually

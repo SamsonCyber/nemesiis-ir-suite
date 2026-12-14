@@ -55,7 +55,7 @@
 
 .PARAMETER OutputRoot
     Directory where the temporary staging folder and default .zip archive are created.
-    Default: '$env:ProgramData\NemesIIS_IR'.
+    Default: '$env:SystemRoot\Temp\NemesIIS_IR' (C:\Windows\Temp\NemesIIS_IR).
 
 .PARAMETER ZipPath
     Optional explicit destination path for the .zip archive (must not be inside staging).
@@ -102,7 +102,7 @@
 [CmdletBinding()]
 param(
     [string]$SinceDate = '2026-12-08T00:00:00Z',
-    [string]$OutputRoot = (Join-Path $env:ProgramData 'NemesIIS_IR'),
+    [string]$OutputRoot = (Join-Path $env:SystemRoot 'Temp\NemesIIS_IR'),
     [string]$ZipPath,
     [int]$MaxZipSizeMB = 150,
     [switch]$KeepStagingDir,
@@ -306,14 +306,17 @@ function Copy-FileSharedSafe {
         $srcFs = [System.IO.File]::Open($SourcePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $dstFs = [System.IO.File]::Open($DestPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
         $srcFs.CopyTo($dstFs)
+        $copiedBytes = $dstFs.Length
         $dstFs.Dispose(); $dstFs = $null
         $copyCompleted = $true
+        # Update recorded size with actual stream bytes copied (active HTTP.sys logs often cache FileInfo.Length == 0 on NTFS).
+        $script:SourceMetadataByDest[$DestPath].SourceBytes = $copiedBytes
         # Preserve original UTC creation and write timestamps on the staged copy for timeline forensics.
         try {
             [System.IO.File]::SetCreationTimeUtc($DestPath, $fi.CreationTimeUtc)
             [System.IO.File]::SetLastWriteTimeUtc($DestPath, $fi.LastWriteTimeUtc)
         } catch {}
-        $script:StagedBytes += $fi.Length
+        $script:StagedBytes += $copiedBytes
         return $true
     } catch {
         # Record read/copy failures in CollectionErrors.csv without stopping remaining log files.
@@ -516,7 +519,7 @@ if ($null -eq $sinceUtc) {
     exit 1
 }
 
-# Create OutputRoot (expanding env vars like %ProgramData%) and construct a unique UTC staging folder.
+# Create OutputRoot (expanding env vars like %SystemRoot%) and construct a unique UTC staging folder.
 $utcStamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd_HHmmssZ')
 $expandedOutputRoot = [Environment]::ExpandEnvironmentVariables($OutputRoot)
 if (-not (Test-Path -LiteralPath $expandedOutputRoot -ErrorAction SilentlyContinue)) {
@@ -766,6 +769,8 @@ Write-Output "ZipPath          : $resolvedZipPath"
 Write-Output "ZipSizeMB        : $zipMB ($zipBytes bytes)"
 Write-Output "ZipSha256        : $zipSha256"
 Write-Output "ZipSha256Sidecar : $zipShaSidecarPath"
+Write-Output "LiveResponsePull : getfile `"$resolvedZipPath`""
+Write-Output "FalconRtrPull    : get `"$resolvedZipPath`""
 Write-Output "StagedFiles      : $($hashRows.Count) | Errors: $($script:CollectionErrors.Count)"
 Write-Output "ElapsedSeconds   : $([Math]::Round($script:AcquireStopwatch.Elapsed.TotalSeconds, 2))"
 Write-Output '------------------------------------------------------------------------'

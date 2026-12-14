@@ -59,7 +59,7 @@
 
 .PARAMETER OutputRoot
     Base directory where the temporary staging folder and default .zip archive are created.
-    Default: '$env:ProgramData\NemesIIS_IR'.
+    Default: '$env:SystemRoot\Temp\NemesIIS_IR' (C:\Windows\Temp\NemesIIS_IR).
 
 .PARAMETER ZipPath
     Optional explicit destination path for the .zip archive (must not be inside staging).
@@ -100,12 +100,12 @@
 
 .EXAMPLE
     # Local elevated Windows PowerShell:
-    .\Export-AspNetConfigsAndCompiled.ps1 -SinceDate 2026-12-08T00:00:00Z -ZipPath C:\ProgramData\configs_compiled.zip
+    .\Export-AspNetConfigsAndCompiled.ps1 -SinceDate 2026-12-08T00:00:00Z -ZipPath C:\Windows\Temp\NemesIIS_IR\configs_compiled.zip
 #>
 [CmdletBinding()]
 param(
     [string]$SinceDate = '2026-12-08T00:00:00Z',
-    [string]$OutputRoot = (Join-Path $env:ProgramData 'NemesIIS_IR'),
+    [string]$OutputRoot = (Join-Path $env:SystemRoot 'Temp\NemesIIS_IR'),
     [string]$ZipPath,
     [int]$MaxZipSizeMB = 50,
     [switch]$KeepStagingDir,
@@ -393,7 +393,7 @@ function Protect-ConfigSecretText {
         {
             param($m)
             $val = $m.Groups[3].Value
-            if ($val -like '`[REDACTED-*' -or $val -match '(?i)^AutoGenerate') { return $m.Value }
+            if ($val.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase) -or $val -match '(?i)^AutoGenerate') { return $m.Value }
             $fp = Get-RedactedKeyFingerprint -Value $val
             return "$($m.Groups[1].Value)$($m.Groups[2].Value)$fp$($m.Groups[4].Value)"
         }
@@ -405,7 +405,7 @@ function Protect-ConfigSecretText {
         {
             param($m)
             $val = $m.Groups[3].Value
-            if ($val -like '`[REDACTED-*') { return $m.Value }
+            if ($val.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase)) { return $m.Value }
             $fp = Get-RedactedKeyFingerprint -Value $val
             return "$($m.Groups[1].Value)$($m.Groups[2].Value)$fp$($m.Groups[4].Value)"
         }
@@ -417,7 +417,7 @@ function Protect-ConfigSecretText {
         {
             param($m)
             $val = $m.Groups[3].Value
-            if ($val -like '`[REDACTED-*') { return $m.Value }
+            if ($val.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase)) { return $m.Value }
             $fp = Get-RedactedKeyFingerprint -Value $val
             return "$($m.Groups[1].Value)$($m.Groups[2].Value)$fp$($m.Groups[4].Value)$($m.Groups[5].Value)"
         }
@@ -428,7 +428,7 @@ function Protect-ConfigSecretText {
         '(?i)(\b(?:Password|Pwd)\s*=\s*)(["''])?([^;"''\r\n]+)(\2)?',
         {
             param($m)
-            if ($m.Groups[3].Value -like '`[REDACTED*') { return $m.Value }
+            if ($m.Groups[3].Value.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase)) { return $m.Value }
             $q = $m.Groups[2].Value
             return "$($m.Groups[1].Value)$q[REDACTED-PASSWORD]$q"
         }
@@ -1055,6 +1055,25 @@ foreach ($ad in $aspNetDirs) {
                 if ($dep -match '(?i)\.(aspx|ashx|asmx)$' -and ($isRecent -or $anomalousDep -or $outsideRoot) -and -not (Test-Path -LiteralPath $dep -ErrorAction SilentlyContinue)) {
                     $missingDep = $true
                 }
+            } elseif ($dep -match '^/') {
+                # Standard IIS ASP.NET 4.x emits virtual paths (e.g., /health.aspx or /ghost_deleted_shell.aspx).
+                if ($dep -match '(?i)(/Temp/|/App_Data/|/uploads/|/ProgramData/|/Users/Public/)') { $anomalousDep = $true }
+                if ($dep -match '(?i)\.(aspx|ashx|asmx)$' -and ($isRecent -or $anomalousDep -or $outsideRoot)) {
+                    $existingRoots = @($webRootsAll | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue) })
+                    if ($existingRoots.Count -gt 0) {
+                        $relVirt = $dep.TrimStart('/').Replace('/', '\')
+                        $virtParts = @($dep.TrimStart('/') -split '/')
+                        $foundPhys = $false
+                        foreach ($er in $existingRoots) {
+                            if (Test-Path -LiteralPath (Join-Path $er $relVirt) -ErrorAction SilentlyContinue) { $foundPhys = $true; break }
+                            if ($virtParts.Count -ge 2 -and (Split-Path -Leaf $er) -ieq $virtParts[0]) {
+                                $tailRel = ($virtParts[1..($virtParts.Count - 1)] -join '\')
+                                if (Test-Path -LiteralPath (Join-Path $er $tailRel) -ErrorAction SilentlyContinue) { $foundPhys = $true; break }
+                            }
+                        }
+                        if (-not $foundPhys) { $missingDep = $true }
+                    }
+                }
             } elseif ($dep -match '(?i)(\\Temp\\|\\App_Data\\|\\uploads\\|\\ProgramData\\|\\Users\\Public\\)') {
                 $anomalousDep = $true
             }
@@ -1206,6 +1225,8 @@ Write-Output "ZipPath          : $resolvedZipPath"
 Write-Output "ZipSizeMB        : $zipMB ($zipBytes bytes)"
 Write-Output "ZipSha256        : $zipSha256"
 Write-Output "ZipSha256Sidecar : $zipShaSidecarPath"
+Write-Output "LiveResponsePull : getfile `"$resolvedZipPath`""
+Write-Output "FalconRtrPull    : get `"$resolvedZipPath`""
 Write-Output "StagedFiles      : $($hashRows.Count) | Errors: $($script:CollectionErrors.Count)"
 Write-Output "ElapsedSeconds   : $([Math]::Round($script:AcquireStopwatch.Elapsed.TotalSeconds, 2))"
 Write-Output '------------------------------------------------------------------------'

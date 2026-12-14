@@ -27,16 +27,16 @@ Each script runs one focused check and prints a concise checklist (`Clear` / `Pr
 | Hotfixes/KBs, `System.Web.dll`, `http.sys`, EOL, last reboot, stale `w3wp.exe`, mitigation switches | `scripts/triage/Check-PatchAndReboot.ps1` |
 | Targeted Dec 8+ Event Logs (ASP.NET `1316/1309/1315`, WAS `5011/5002/5009`, `7045`, `4688/4663`, safe `4104`) | `scripts/triage/Check-EventLogs.ps1` |
 | IIS W3C & `HTTPERR` logs (traversal, `%uXXXX`, CP1252 mojibake, `(X(`, desync, IIS2Bleed, disabled logging) | `scripts/triage/Check-IISLogs.ps1` |
-| Live outbound TCP connections, DNS cache, `166` categorized C2/actor/scanner IPs, `52` C2/miner domains, running exe hashes | `scripts/triage/Check-NetworkAndC2.ps1` |
-| `Windows\Temp`, `SystemTemp`, AppPool `%TEMP%`, `ProgramData`, `Users\Public` drops + `192` SHA-256 hashes | `scripts/triage/Check-TempAndDrops.ps1` |
-| `Temporary ASP.NET Files` `.compiled` XML parsing (`virtualPath`, `assembly`, `type`, `<filedep>`, orphans, Dec 8+ counts) + optional CSV export | `scripts/triage/Check-CompiledAspNet.ps1` |
-| Timestomp-safe webroot webshell scan + Authenticode-corroborated Dec 8+ DLLs + live `w3wp.exe` modules + `192` SHA-256 hashes | `scripts/triage/Check-WebrootsAndDlls.ps1` |
+| Live outbound TCP connections, DNS cache, `255` categorized High/Medium C2/actor IPs, `78` C2/miner domains + `4` EtherHiding RPCs, running exe hashes (`264` SHA-256) | `scripts/triage/Check-NetworkAndC2.ps1` |
+| `Windows\Temp`, `SystemTemp`, AppPool `%TEMP%`, `ProgramData`, `Users\Public` drops + `264` SHA-256 hashes (excludes `NemesIIS_IR` staging dir) | `scripts/triage/Check-TempAndDrops.ps1` |
+| `Temporary ASP.NET Files` `.compiled` XML parsing (`virtualPath`, `assembly`, `type`, virtual `<filedep>` orphans, Dec 8+ counts) + `264` SHA-256 + optional CSV export | `scripts/triage/Check-CompiledAspNet.ps1` |
+| Timestomp-safe webroot webshell scan + Authenticode-corroborated Dec 8+ DLLs + live `w3wp.exe` modules + `264` SHA-256 hashes | `scripts/triage/Check-WebrootsAndDlls.ps1` |
 | Redacted `<machineKey>` / `AutoGenKeys` audit, `w3wp.exe` child tree, WinWatchdog BYOVD drivers, rogue local accounts, persistence, Defender exclusions | `scripts/triage/Check-MachineKeyAndPostEx.ps1` |
 | Run all 8 triage checks together locally (requires `scripts/triage/` alongside it) | `scripts/Run-AllTriageChecks.ps1` |
 
 ### 2. Read-Only Evidence Acquisition (`scripts/acquire/`)
 
-Small, targeted zip collectors (+ `.sha256` sidecar) sized cleanly for Live Response `getfile` and Falcon RTR `get`.
+Small, targeted zip collectors (+ `.sha256` sidecar) defaulting to `C:\Windows\Temp\NemesIIS_IR` with copy-paste `LiveResponsePull` (`getfile`) and `FalconRtrPull` (`get`) lines.
 
 | Need to collect... | Standalone script |
 |---|---|
@@ -54,6 +54,13 @@ Strictly separated from read-only triage/acquisition. Always preview with `-What
 | Generate / rotate explicit `<machineKey>` (Microsoft `Generate-MachineKey`, `.bak` backup, redacted stdout) | `scripts/remediation/New-AspNetMachineKey.ps1` |
 | Apply interim ASP.NET mitigation switches (`UseLegacyPathHandling`, `urlLinePragmas="false"`, atomic XML write + `.bak`) | `scripts/remediation/Set-AspNetNemesIISMitigation.ps1` |
 | Reference XML mitigation snippets for manual change review | `mitigations/web.config.mitigation-snippets.xml` |
+
+### 4. Offline Analyst Utilities (`scripts/analysis/`)
+
+Run locally on an analyst workstation (read-only, pure Windows PowerShell 5.1+, zero external modules):
+
+- `scripts/analysis/Analyze-EvidenceZip.ps1` - Inspects single or multi-host `.zip` evidence bundles in memory (verifies `.sha256` sidecars, summarizes manifests, `.compiled` orphans, key Event IDs, and flags **Cross-Host Shared `<machineKey>` Farms** using redacted fingerprints only; optional formula-safe `-OutCsvPath`).
+- `scripts/analysis/Export-DefenderIndicatorsCsv.ps1` - Converts `intel/` CSVs into two portal-ready Microsoft Defender XDR import CSVs (`DefenderXDR_FileIndicators.csv` + `DefenderXDR_NetworkIndicators.csv`), strictly filtering to `Confidence=High` by default and automatically excluding scanners, Cloudflare `104.28.248.88`, and public Ethereum RPCs.
 
 ---
 
@@ -73,7 +80,7 @@ run Check-IISLogs.ps1 -Parameters "-SinceDate 2026-12-08T00:00:00Z"
 
 putfile Export-EventLogsCsv.ps1
 run Export-EventLogsCsv.ps1 -Parameters "-SinceDate 2026-12-08T00:00:00Z -IncludeSecurityLog"
-getfile "C:\ProgramData\NemesIIS_IR\NemesIIS_EventLogs_<HOST>_<TIMESTAMP>.zip"
+getfile "C:\Windows\Temp\NemesIIS_IR\NemesIIS_EventLogs_<HOST>_<TIMESTAMP>.zip"
 ```
 
 ### CrowdStrike Falcon RTR
@@ -84,7 +91,7 @@ runscript -CloudFile="Check-IISLogs.ps1" -CommandLine="-SinceDate 2026-12-08T00:
 
 put Export-IISAndHttpErrLogs.ps1
 runscript -CloudFile="Export-IISAndHttpErrLogs.ps1" -CommandLine="-SinceDate 2026-12-08T00:00:00Z"
-get "C:\ProgramData\NemesIIS_IR\NemesIIS_IISLogs_<HOST>_<TIMESTAMP>.zip"
+get "C:\Windows\Temp\NemesIIS_IR\NemesIIS_IISLogs_<HOST>_<TIMESTAMP>.zip"
 ```
 
 ### Post-Patch MachineKey Rotation (Only AFTER Memory Dump, Patching, and Full OS Reboot)
@@ -98,9 +105,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\remediation\Ne
 
 ## Microsoft Defender XDR KQL Library (`kql/`)
 
-`47` pure Defender XDR Advanced Hunting queries (`37` Custom Detection-ready, `10` Hunting-only, `0` Sentinel-only tables), arranged from dead-simple copy-paste triage to deep correlated hunts and full IoC sweeps (`192` SHA-256 hashes, `166` unique IPs, `52` boundary-anchored domains):
+`62` pure Defender XDR Advanced Hunting queries (`52` Custom Detection-ready, `10` Hunting-only, `0` Sentinel-only tables), arranged from ultra-simple 3-line broad sweeps up to deep correlated hunts and full IoC sweeps (`264` SHA-256 hashes, `63` SophosLabs SHA-1 hashes, `513` unique categorized IPv4s, `78` boundary-anchored domain/URL branches + `4` process-scoped EtherHiding Ethereum RPC endpoints):
 
-- `kql/00_quick_simple_hunts.kql` - **Start here:** 16 simplified, broad Level 1-3 queries with **zero `let` statements and zero joins** (`w3wp.exe` spawns, `vbc.exe`, shells/LOLBins, `.compiled`/temp drops, outbound connections, MachineKey CLI, known drop filenames, AV detections).
+- `kql/00_quick_simple_hunts.kql` - **Start here:** 28 graduated Tier 1-4 queries with **zero `let` statements, zero joins, and zero unions**, moving from ultra-broad 3-line sweeps (`w3wp.exe` spawns, IIS AppPool grandchild recon, new `.aspx` drops, `web.config` edits) to behavioral/staging hunts, MachineKey/cred-dumping/toolset checks, and high-confidence NemesIIS/EtherHiding sweeps.
 - `kql/01_iis_exploitation_and_w3wp_spawns.kql`
 - `kql/02_aspnet_temp_and_drop_directories.kql`
 - `kql/03_machine_key_access_and_abuse.kql`
@@ -114,7 +121,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\remediation\Ne
 2. **`iisreset` is NOT enough:** Apply **both** the Dec 8 `.NET Framework` update and the Dec 10 OOB Windows update, followed by a full OS reboot.
 3. **Rotate ASP.NET Machine Keys AFTER patching and rebooting:** Deleting `<machineKey>` from `web.config` does not rotate registry-backed `AutoGenKeys`. Deploy a new explicit `<machineKey>` or create a new IIS Application Pool identity.
 
+## Unified Threat Intelligence Library (`intel/`)
+
+Deduplicated, pure-ASCII CSV data library and complete source directory maintained in 1:1 parity with `kql/` (Waves 1-3 + SophosLabs SHA-1s):
+
+- `intel/README.md` - Operator guide (Defender XDR Custom Indicator CSV bulk-import snippets for SHA-256, SHA-1, and High-confidence C2 IPs, SIEM watchlists, offline PowerShell matching, and do-not-auto-block hygiene).
+- `intel/SOURCES.md` - All 30 primary links plus verified Wave 1-3 vendor advisories, GitHub IoC/KQL/Sigma/YARA/Nuclei/Velociraptor repos, Gists, and `#NemIIS` X threads in one clickable page.
+- `intel/iocs_sha256.csv` - `264` verified endpoint SHA-256 hashes.
+- `intel/iocs_sha1.csv` - `63` verified SophosLabs SHA-1 payload hashes (`m15.dll`, `nc.ps1`, `nx.aspx`, `nmx.aspx`, `nemesiis.exe`, `stage2_etherhiding.py`, `rs_32efff721d97.exe`).
+- `intel/iocs_network.csv` - `595` network indicators (`513` categorized IPv4s + `82` domains/URL paths, strictly separating High-confidence C2 from scanners, Cloudflare shared proxy `104.28.248.88`, and public Ethereum RPC endpoints).
+- `intel/iocs_artifacts.csv` - `208` host/wire artifacts (`WebGrease.Ext.dll`, `X-S: k7d2x`, `Travel.dll`, `/Swagger/Display/ver2/`, `grs.exe`, `Range: bytes=7886-,4096-`, Ethereum C2 contract `0xe2204a08...`, Monero wallet, drop paths, webshells, HTTP headers, User-Agents, registry/AppContext switches, tasks, rogue accounts, verified TdAgent JA3s, `yk_aio.dll` TLS cert pin, and all 15 MDE + 16 Defender for Cloud + 17 Defender AV threat names including `Exploit:Script/SuspVbBreakOut.A`).
+
 ## Documentation
 
 - `docs/NEMESIIS_IR_RUNBOOK.md`: Full technical writeup (vulnerability mechanics, W3C vs. `HTTPERR` log analysis, `.compiled` XML & drop dirs, Dec 8+ post-exploitation TTPs, MachineKey internals, and response workflow).
-- `docs/SOURCES.md`: Primary advisories, threat-intel posts, detection repos, and IoC provenance.
+- `docs/SOURCES.md`: Pointer to `intel/SOURCES.md` and the unified IoC CSV library.

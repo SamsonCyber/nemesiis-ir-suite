@@ -59,7 +59,7 @@
 
 .PARAMETER OutputRoot
     Base directory where the temporary staging folder and default .zip archive are created.
-    Default: '$env:ProgramData\NemesIIS_IR'.
+    Default: '$env:SystemRoot\Temp\NemesIIS_IR' (C:\Windows\Temp\NemesIIS_IR).
 
 .PARAMETER ZipPath
     Optional explicit destination .zip path (must not reside inside the staging subfolder).
@@ -123,7 +123,7 @@
 [CmdletBinding()]
 param(
     [string]$SinceDate = '2026-12-08T00:00:00Z',
-    [string]$OutputRoot = (Join-Path $env:ProgramData 'NemesIIS_IR'),
+    [string]$OutputRoot = (Join-Path $env:SystemRoot 'Temp\NemesIIS_IR'),
     [string]$ZipPath,
     [int]$MaxZipSizeMB = 200,
     [switch]$IncludeSecurityLog,
@@ -419,7 +419,7 @@ function Protect-ConfigSecretText {
         {
             param($m)
             $val = $m.Groups[3].Value
-            if ($val -like '`[REDACTED-*' -or $val -match '(?i)^AutoGenerate') { return $m.Value }
+            if ($val.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase) -or $val -match '(?i)^AutoGenerate') { return $m.Value }
             $fp = Get-RedactedKeyFingerprint -Value $val
             return "$($m.Groups[1].Value)$($m.Groups[2].Value)$fp$($m.Groups[4].Value)"
         }
@@ -431,7 +431,7 @@ function Protect-ConfigSecretText {
         {
             param($m)
             $val = $m.Groups[3].Value
-            if ($val -like '`[REDACTED-*') { return $m.Value }
+            if ($val.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase)) { return $m.Value }
             $fp = Get-RedactedKeyFingerprint -Value $val
             return "$($m.Groups[1].Value)$($m.Groups[2].Value)$fp$($m.Groups[4].Value)"
         }
@@ -443,7 +443,7 @@ function Protect-ConfigSecretText {
         {
             param($m)
             $val = $m.Groups[3].Value
-            if ($val -like '`[REDACTED-*') { return $m.Value }
+            if ($val.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase)) { return $m.Value }
             $fp = Get-RedactedKeyFingerprint -Value $val
             return "$($m.Groups[1].Value)$($m.Groups[2].Value)$fp$($m.Groups[4].Value)$($m.Groups[5].Value)"
         }
@@ -454,7 +454,7 @@ function Protect-ConfigSecretText {
         '(?i)(\b(?:Password|Pwd)\s*=\s*)(["''])?([^;"''\r\n]+)(\2)?',
         {
             param($m)
-            if ($m.Groups[3].Value -like '`[REDACTED*') { return $m.Value }
+            if ($m.Groups[3].Value.StartsWith('[REDACTED', [System.StringComparison]::OrdinalIgnoreCase)) { return $m.Value }
             $q = $m.Groups[2].Value
             return "$($m.Groups[1].Value)$q[REDACTED-PASSWORD]$q"
         }
@@ -576,14 +576,17 @@ function Copy-FileSharedSafe {
         $srcFs = [System.IO.File]::Open($SourcePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
         $dstFs = [System.IO.File]::Open($DestPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
         $srcFs.CopyTo($dstFs)
+        $copiedBytes = $dstFs.Length
         $dstFs.Dispose(); $dstFs = $null
         $copyCompleted = $true
+        # Update recorded size with actual stream bytes copied (active HTTP.sys logs often cache FileInfo.Length == 0 on NTFS).
+        $script:SourceMetadataByDest[$DestPath].SourceBytes = $copiedBytes
         # Preserve original UTC creation/write timestamps on the staged artifact for forensic timeline fidelity.
         try {
             [System.IO.File]::SetCreationTimeUtc($DestPath, $fi.CreationTimeUtc)
             [System.IO.File]::SetLastWriteTimeUtc($DestPath, $fi.LastWriteTimeUtc)
         } catch {}
-        $script:StagedBytes += $fi.Length
+        $script:StagedBytes += $copiedBytes
         return $true
     } catch {
         # Log copy errors in CollectionErrors.csv without stopping remaining artifacts.
@@ -1006,8 +1009,8 @@ if ($SkipEventLogs) {
                 # Valid channel with 0 matching events since SinceDate -> clean 0-row status, NEVER CollectionErrors.csv
                 Write-Utf8Csv -Rows @() -Path $destCsv -Headers $evHeaders
                 Add-StatusRecord -Category 'EventLogs' -Target $ch.LogName -Status 'CompletedZeroEvents' -Count 0 -Detail 'No events since SinceDate'
-            } elseif ($errMsg -match 'could not be found|does not exist|not found') {
-                # Optional channel absent on this server (e.g., IIS-Configuration/Operational) -> status only.
+            } elseif ($errMsg -match '(?i)could not be found|does not exist|not found|not an event log|no event log|is disabled|channel.*disabled' -or (-not $ch.Required -and $_.FullyQualifiedErrorId -match 'NoMatchingEventsFound|GetEventLog|EventLogNotFound')) {
+                # Optional channel disabled/absent on stock WS2019 (e.g., IIS-Configuration/Operational) -> status only, 0 errors.
                 Add-StatusRecord -Category 'EventLogs' -Target $ch.LogName -Status 'ChannelAbsent' -Count 0 -Detail $errMsg
             } elseif ($errMsg -match 'unauthorized|access is denied|privilege') {
                 # Privilege denied (e.g., Security log without admin/SYSTEM) -> log in both status and errors.
@@ -1435,6 +1438,25 @@ foreach ($ad in $aspNetDirs) {
                 if ($dep -match '(?i)\.(aspx|ashx|asmx)$' -and ($isRecent -or $anomalousDep -or $outsideRoot) -and -not (Test-Path -LiteralPath $dep -ErrorAction SilentlyContinue)) {
                     $missingDep = $true
                 }
+            } elseif ($dep -match '^/') {
+                # Standard IIS ASP.NET 4.x emits virtual paths (e.g., /health.aspx or /ghost_deleted_shell.aspx).
+                if ($dep -match '(?i)(/Temp/|/App_Data/|/uploads/|/ProgramData/|/Users/Public/)') { $anomalousDep = $true }
+                if ($dep -match '(?i)\.(aspx|ashx|asmx)$' -and ($isRecent -or $anomalousDep -or $outsideRoot)) {
+                    $existingRoots = @($webRootsAll | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path -LiteralPath $_ -ErrorAction SilentlyContinue) })
+                    if ($existingRoots.Count -gt 0) {
+                        $relVirt = $dep.TrimStart('/').Replace('/', '\')
+                        $virtParts = @($dep.TrimStart('/') -split '/')
+                        $foundPhys = $false
+                        foreach ($er in $existingRoots) {
+                            if (Test-Path -LiteralPath (Join-Path $er $relVirt) -ErrorAction SilentlyContinue) { $foundPhys = $true; break }
+                            if ($virtParts.Count -ge 2 -and (Split-Path -Leaf $er) -ieq $virtParts[0]) {
+                                $tailRel = ($virtParts[1..($virtParts.Count - 1)] -join '\')
+                                if (Test-Path -LiteralPath (Join-Path $er $tailRel) -ErrorAction SilentlyContinue) { $foundPhys = $true; break }
+                            }
+                        }
+                        if (-not $foundPhys) { $missingDep = $true }
+                    }
+                }
             } elseif ($dep -match '(?i)(\\Temp\\|\\App_Data\\|\\uploads\\|\\ProgramData\\|\\Users\\Public\\)') {
                 $anomalousDep = $true
             }
@@ -1686,6 +1708,8 @@ Write-Output "ZipPath          : $resolvedZipPath"
 Write-Output "ZipSizeMB        : $zipMB ($zipBytes bytes)"
 Write-Output "ZipSha256        : $zipSha256"
 Write-Output "ZipSha256Sidecar : $zipShaSidecarPath"
+Write-Output "LiveResponsePull : getfile `"$resolvedZipPath`""
+Write-Output "FalconRtrPull    : get `"$resolvedZipPath`""
 Write-Output "StagedFiles      : $($hashRows.Count) | CompiledInventoryRows: $($compiledInventory.Count) | Errors: $($script:CollectionErrors.Count)"
 Write-Output "TriageVerdict    : $triageOverallVerdict"
 # Warn responders not to recycle w3wp.exe or reboot until live memory is dumped on positive/probable hosts.

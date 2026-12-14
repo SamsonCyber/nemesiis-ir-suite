@@ -11,15 +11,15 @@ Production KQL library for hunting and detecting exploitation, `.NET` machine ke
 
 | File | Queries | `CustomDetection-Ready` | `Hunting-Only` | Primary MDE Tables |
 |---|---:|---:|---:|---|
-| `00_quick_simple_hunts.kql` | 16 | 13 (0.1 - 0.3, 0.7 - 0.16) | 3 (0.4 - 0.6) | **Start Here (Zero `let`, Zero Joins):** `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `AlertInfo`, `DeviceTvmSoftwareVulnerabilities` |
+| `00_quick_simple_hunts.kql` | 28 | 25 (0.1, 0.3 - 0.8, 0.11 - 0.28) | 3 (0.2, 0.9, 0.10) | **Start Here (4-Tier Graduated, Zero `let`, Zero Joins):** `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `AlertInfo`, `DeviceTvmSoftwareVulnerabilities` |
 | `01_iis_exploitation_and_w3wp_spawns.kql` | 7 | 2 (1.2, 1.4) | 5 (1.1, 1.3, 1.5 - 1.7) | `DeviceTvmSoftwareVulnerabilities`, `DeviceInfo`, `AlertInfo`, `AlertEvidence`, `DeviceEvents`, `DeviceImageLoadEvents`, `DeviceProcessEvents`, `DeviceNetworkEvents` |
 | `02_aspnet_temp_and_drop_directories.kql` | 4 | 4 (2.1 - 2.4) | 0 | `DeviceFileEvents` |
 | `03_machine_key_access_and_abuse.kql` | 7 | 6 (3.2 - 3.7) | 1 (3.1) | `DeviceProcessEvents`, `DeviceRegistryEvents`, `DeviceFileEvents`, `DeviceImageLoadEvents`, `DeviceEvents`, `DeviceInfo`, `DeviceTvmSoftwareVulnerabilities` |
-| `04_post_exploitation_and_persistence.kql` | 9 | 9 (4.1 - 4.9) | 0 | `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, `DeviceEvents` |
-| `05_ioc_hunting_hashes_ips_filenames.kql` | 4 | 3 (5.2 - 5.4) | 1 (5.1) | `DeviceFileEvents`, `DeviceProcessEvents`, `DeviceImageLoadEvents`, `DeviceNetworkEvents` |
-| **Total** | **47** | **37** | **10** | **Strictly MDE XDR Advanced Hunting Schema** |
+| `04_post_exploitation_and_persistence.kql` | 11 | 11 (4.1 - 4.11) | 0 | `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents` |
+| `05_ioc_hunting_hashes_ips_filenames.kql` | 5 | 4 (5.2 - 5.5) | 1 (5.1) | `DeviceFileEvents`, `DeviceProcessEvents`, `DeviceImageLoadEvents`, `DeviceNetworkEvents` |
+| **Total** | **62** | **52** | **10** | **Strictly MDE XDR Advanced Hunting Schema** |
 
-> **Recommended progression:** Start with **`00_quick_simple_hunts.kql`** (Levels 1-3: zero `let` variables, zero joins, guaranteed fast copy-paste hunts for `w3wp.exe` spawns, `vbc.exe`, `.compiled` writes, outbound connections, and known filenames), then move to `01` through `05` for multi-table correlation, 3-level process lineage, and full 192-hash / 166-IP / 52-domain IoC sweeps.
+> **Recommended progression:** Start with **`00_quick_simple_hunts.kql`** (28 queries across 4 graduated tiers from 3-line ultra-broad sweeps to high-confidence indicator hunts, with zero `let` variables and zero joins), then move to `01` through `05` for multi-table correlation, 3-level process lineage, EtherHiding/Notepad++ backdoor hunts, and full 264 SHA-256 / 63 SHA-1 / 513 IPv4 / 78 domain IoC sweeps (parity-synced with `intel/*.csv`).
 
 ---
 
@@ -39,10 +39,10 @@ DeviceEvents
 ```
 
 ### `CustomDetection-Ready` vs `Hunting-Only`
-- **`CustomDetection-Ready` (37 queries):** Single-table queries with zero joins, unions, or `externaldata`, projecting `Timestamp`, `DeviceId`, and `ReportId`.
+- **`CustomDetection-Ready` (52 queries):** Single-table queries with zero joins, unions, or `externaldata`, projecting `Timestamp`, `DeviceId`, and `ReportId`.
   - **Converting to Continuous (NRT) Custom Detections:** In the Microsoft Defender portal (`Create detection rule`), remove comment lines (`// ...`), remove `| order by Timestamp desc` (unsupported in Continuous NRT single-row evaluation), replace or remove the `let StartTime = ...; | where Timestamp >= StartTime` filter (Microsoft Defender Custom Detections manage lookback windows automatically based on rule frequency), and for Query `5.3` inline `DomainPattern` as a string literal rather than a `let` variable inside `matches regex`.
   - **Tuning note:** Query `2.1` (`Temporary ASP.NET Files`), Query `5.3` (`HistoricalScannerIP` branch / HTTP-only path-bearing URLs where HTTPS SNI `RemoteUrl` omits paths), and Query `4.9` (Exchange admin tools) should be scoped before enabling automated device isolation.
-- **`Hunting-Only` (10 queries):** Fleet summaries/inventory/alerts (`0.4`-`0.6`), multi-table joins (`1.1`, `1.3`, `3.1`), `union` hunts (`1.7`, `5.1`), or heuristic per-device aggregations (`1.5`, `1.6`) intended for interactive Advanced Hunting and incident scoping.
+- **`Hunting-Only` (10 queries):** Fleet summaries/inventory/alerts (`0.2`, `0.9`, `0.10`), multi-table joins (`1.1`, `1.3`, `3.1`), `union` hunts (`1.7`, `5.1`), or heuristic per-device aggregations (`1.5`, `1.6`) intended for interactive Advanced Hunting and incident scoping.
 
 ### Time Window Parameterization (`StartTime`) & Operator Hygiene
 Every query defines:
@@ -94,4 +94,4 @@ Certain high-value IIS and `.NET` forensic signals from the 30 reference links p
 | **Link 22** | Soroush Dalili (`AutoGenKeyV4`, `MachineKeyMasterKeyProvider`, ViewState post-patch RCE) | `03` (Q3.3-3.5, Q3.7) |
 | **Link 26** | `@DFIR_Radar` (`sync_status.exe`, `/a.aspx`, `cs_sync.exe`, `SysSh2`, `zcj_*.hiv`) | `02` (Q2.2, Q2.4), `04` (Q4.3, Q4.5, Q4.8), `05` (Q5.1-5.4) |
 | **Link 29** | Microsoft Dec 11 Security Blog (`ARTEX`, 31 alert titles: 15 MDE + 16 Defender for Cloud, 10 AV ThreatNames, `splwow64.exe` Print Bridge exclusion, 10s compile-child join, per-device recon+`http` correlation, crash query, Servers A-D Vault/shares/DB/Exchange) | `01` (Q1.1-1.6), `02` (Q2.1, Q2.3), `03` (Q3.1, Q3.3-3.5), `04` (Q4.1-4.3, Q4.5, Q4.9), `05` (Q5.4) |
-| **#NemIIS Wave 1 & 2** | Community live hunt (`Link 30 r3nzsec`, `Kagias`, `PrevidianCyber`, `watchTowr`, `Lupovis`, `WithSecure`, `TrustedSec`, `orjanj`, `0x534c`, `DoNotSanitizeCodeDomPragmaFileName`/`UseLegacySuspiciousPhysicalPathCheck`, `WINMM`/`HWAudioOs2Ec`/`WinRing0x64` BYOVD, `MSAgent` Notepad++ sideload, `svchost --bypass`, `192` unique endpoint SHA-256 hashes, `166` unique IPs [`110` C2/staging + `4` Field Effect + `9` SOCRadar + `43` scanner/shared-proxy incl. `104.28.248.88`], `52` boundary-anchored domain regex branches, `5` `TdAgent` JA3 reference hashes) | `01` (Q1.2, Q1.4, Q1.7), `02` (Q2.1-2.4), `03` (Q3.1-3.3, Q3.7), `04` (Q4.2-4.3, Q4.5-4.6, Q4.8), `05` (Q5.1-5.4) |
+| **#NemIIS Waves 1-3** | Community live hunts (`Link 30 r3nzsec`, `SophosLabs CSV`, `HarfangLab TRR261201`, `Divert Cloud`, `Bitdefender CSV`, `SOCRadar`, `HoneyLabs`, `Darktrace`, `N-able`, `Cynet`, `Equixly`, `Kagias`, `PrevidianCyber`, `watchTowr`, `Lupovis`, `WithSecure`, `TrustedSec`, `Cisco Talos`, `SigmaHQ #6744/#6747/#6748`, `orjanj`, `0x534c`: `Exploit:Script/SuspVbBreakOut.A`, EtherHiding Ethereum RPC C2 `0xe2204a0869ace9db931fb79730ae9fa867a67de8`, `WebGrease.Ext.dll`, `Travel.dll`, portable `notepad++.exe` plugin backdoors, `grs.exe`, `win_upd.aspx`, `echo HG[0-9a-f]{8} && whoami`, `264` unique endpoint SHA-256 hashes, `63` SophosLabs SHA-1 hashes, `513` unique IPv4s [`242` High C2/staging/exfil + `4` Field Effect + `9` SOCRadar + `258` Low scanner/honeypot/Tor/Cloudflare `104.28.248.88`], `78` boundary-anchored domain/URL regex branches + `4` process-scoped Ethereum RPCs in Q4.10, `5` verified Arctic Wolf `TdAgent` JA3 reference hashes) | `00` (Q0.20-0.28), `01` (Q1.1-1.2, Q1.4, Q1.7), `02` (Q2.1-2.4), `03` (Q3.1-3.3, Q3.7), `04` (Q4.2-4.3, Q4.5-4.6, Q4.8, Q4.10-4.11), `05` (Q5.1-5.5) |

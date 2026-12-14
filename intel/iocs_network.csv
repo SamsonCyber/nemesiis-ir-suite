@@ -1,0 +1,596 @@
+Indicator,Type,Category,Context,Confidence,Source
+141.5.106.191,IPv4,MiningPool-C2,"yk_aio.dll TLS-pinned XMRig pool (:8080, backup pool)",High,Blackfish (Link 1) / r3nzsec (Link 30)
+104.167.241.131,IPv4,MiningPool-C2,yk_aio.dll TLS-pinned XMRig pool (:8081),High,Blackfish (Link 1)
+47.84.15.227,IPv4,C2-PayloadHost,yk_aio.dll TLS pool (:80) and YK toolkit iisexpress_worker.exe payload server,High,Blackfish (Link 1) / r3nzsec (Link 30)
+210.91.119.144,IPv4,MiningPool-C2,yk_aio.dll TLS-pinned XMRig pool (:80),High,Blackfish (Link 1)
+198.211.104.54,IPv4,C2-PayloadHost,"Sorry ransomware staging server (data.js, X-ATOUXL, :80)",High,Huntress (Link 2) / r3nzsec (Link 30)
+194.36.178.241,IPv4,PayloadHost-FTP,FTP payload server serving upsupx3.txt -> nms_stage.exe / conhoz.exe,High,Huntress (Link 2) / r3nzsec (Link 30)
+193.239.166.54,IPv4,C2-Server,"nms_stage.exe C2 (:81 /report.php, /ip)",High,Huntress (Link 2) / r3nzsec (Link 30)
+129.226.91.205,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+38.102.85.181,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+45.39.198.18,IPv4,C2-PayloadHost,"c05 miner fleet installer (:8081/install.ps1, c05.45-39-198-18.sslip.io)",High,Huntress CSV (Link 2) / Kaspersky
+45.86.68.64,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+104.243.43.115,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+132.243.175.158,IPv4,C2-Server,FinalNimAgent.exe C2 (:8008),High,Huntress CSV (Link 2) / Kaspersky
+134.255.225.217,IPv4,PayloadHost,"Payload server (:8082 /get/9BA1ySBQj8/sb.bat, tesst.json)",High,Huntress CSV (Link 2)
+149.56.17.168,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+180.71.194.241,IPv4,PayloadHost,"Multi-port payload server (:1999/c, :4999-9999/s; decimal IP 3024601841)",High,Huntress CSV (Link 2) / Field Effect
+38.242.137.130,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+59.96.60.100,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+172.105.169.125,IPv4,C2-PayloadHost,NemesIIS C2 / payload staging IP,High,Huntress CSV (Link 2)
+182.255.88.100,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+177.231.251.14,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+130.12.182.25,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+186.240.199.73,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+69.48.229.90,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+144.208.127.163,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+162.35.108.23,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+2.57.122.129,IPv4,PayloadHost,Cryptominer HTA dropper host (:9099/inst178490.hta),High,Elastic (Link 11) / watchTowr
+149.104.111.71,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+149.104.111.81,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 server,High,Elastic Security Labs (Link 11)
+38.33.137.165,IPv4,C2-CobaltStrike,"Cobalt Strike 4.4 / Wmdrb PowerShell stager (:30858, :21053)",High,Bitdefender / Rapid7 / Acronis TRU
+38.33.137.163,IPv4,C2-CobaltStrike,"Cobalt Strike / staging cluster (:3083, :8083)",High,Bitdefender / Rapid7 / Acronis TRU
+38.33.137.145,IPv4,C2-CobaltStrike,"Cobalt Strike / staging cluster (:30858, :30585)",High,Bitdefender / Rapid7 / Acronis TRU
+38.33.129.162,IPv4,Actor-Staging,Bitdefender 38.33.137/24 related SQL Server / xp_cmdshell cluster IP,High,Bitdefender Labs
+38.33.135.99,IPv4,Actor-Staging,Bitdefender 38.33.137/24 related SQL Server / xp_cmdshell cluster IP,High,Bitdefender Labs
+144.31.6.10,IPv4,C2-Server,Infostealer C2 (:7444),High,Acronis TRU
+172.245.80.44,IPv4,C2-Server,PsRun C2 (:443),High,Acronis TRU
+38.76.210.37,IPv4,C2-Server,WDSEnum C2 (:4434),High,Acronis TRU
+198.200.58.21,IPv4,PayloadHost,c05 miner installer host (:8081/install.ps1),High,Acronis TRU / WithSecure
+141.95.72.59,IPv4,MiningPool-C2,netsvc.exe miner pool / C2 (:443),High,Acronis TRU
+15.235.234.199,IPv4,MiningPool-C2,netsvc.exe miner pool / C2 (:443),High,Acronis TRU
+179.43.140.215,IPv4,C2-Server,WinWatchdog BYOVD operator C2,High,Acronis TRU
+45.3.54.103,IPv4,C2-PayloadHost,NemesIIS post-ex operator / staging IP,High,Acronis TRU
+65.111.26.133,IPv4,C2-PayloadHost,NemesIIS post-ex operator / staging IP,High,Acronis TRU
+5.253.57.10,IPv4,C2-PayloadHost,NemesIIS post-ex operator / staging IP,High,Acronis TRU
+79.133.42.141,IPv4,C2-PayloadHost,NemesIIS post-ex operator / staging IP,High,Acronis TRU
+168.144.137.247,IPv4,C2-PayloadHost,Sorry ransomware operator & rotating X-* loader source,High,Palo Alto Unit 42 / r3nzsec (Link 30)
+112.25.169.110,IPv4,C2-PayloadHost,"nms toolkit operator (nmsldr, gps.enc, defauIt.aspx lockout)",High,Palo Alto Unit 42 / r3nzsec (Link 30)
+45.12.53.205,IPv4,PayloadHost-FTP,FTP payload server serving /gps.enc (nms_potato),High,Palo Alto Unit 42 / r3nzsec (Link 30)
+149.28.144.228,IPv4,C2-Server,YK PHOENIX C2 (:443),High,Palo Alto Unit 42
+89.40.145.75,IPv4,Actor-Staging,Chrome-2.exe S3 miner/worm deployer,High,Palo Alto Unit 42 / r3nzsec (Link 30)
+135.148.169.50,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP,High,Palo Alto Unit 42
+132.243.219.70,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP,High,Palo Alto Unit 42
+91.121.223.40,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP,High,Palo Alto Unit 42
+91.92.43.233,IPv4,PayloadHost,"Payload server (:9091 /download/svchost.exe, svhost.exe)",High,Broadcom Symantec
+89.180.86.231,IPv4,PayloadHost,Miner payload server (:8085 /get/4YPrxw6WQL/netsrv.exe),High,Broadcom Symantec / WithSecure
+149.104.83.63,IPv4,PayloadHost,"PowerShell payload host (/i.ps1, /x.ps1, /1.ps1)",High,Broadcom Symantec / WithSecure
+107.189.10.95,IPv4,C2-Server,NemesIIS Beacon C2 & confirmed HTTP 200 RCE source,High,Broadcom Symantec / Ben Young
+212.83.162.37,IPv4,PayloadHost,Payload host (/band.png -> nvm.exe),High,Bitdefender Labs
+104.223.123.137,IPv4,PayloadHost,Shellcode loader host (:30004/file.exe),High,Bitdefender Labs / WithSecure
+87.118.88.159,IPv4,PayloadHost,Miner payload host (:8000/ssr/Chrome-1.exe),High,Bitdefender Labs
+132.243.166.7,IPv4,PayloadHost,Loader payload host (/VMware.exe -> Temp\v.exe),High,Bitdefender Labs
+154.66.106.155,IPv4,PayloadHost,Payload host (:8080/msedge.exe),High,Bitdefender Labs / WithSecure
+130.94.109.54,IPv4,PayloadHost,PowerShell payload host (/x.ps1),High,Bitdefender Labs / WithSecure
+149.71.98.81,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 host,High,Bitdefender Labs
+177.72.161.228,IPv4,C2-PayloadHost,NemesIIS post-ex payload/C2 host (:443),High,Bitdefender Labs
+193.143.1.163,IPv4,C2-Ransomware,Weaxor ransomware HTTP C2 (/Ujdu8jjooue/biweax.php),High,Kagias
+91.215.85.158,IPv4,C2-Ransomware,Weaxor ransomware secondary C2 (:18322),High,Kagias
+68.164.5.179,IPv4,C2-Server,N-able embedded Python payload beacon C2,High,N-able (via orjanj)
+130.94.37.220,IPv4,C2-Server,TdAgent / NemesIIS post-ex C2,High,Arctic Wolf Labs
+186.190.215.154,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP,High,Wave 1 Intel (via orjanj)
+106.54.13.23,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP (:8080),High,Wave 1 Intel (via orjanj)
+39.109.109.18,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP (:8088),High,Wave 1 Intel (via orjanj)
+47.97.197.89,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP,High,Wave 1 Intel (via orjanj)
+113.44.130.39,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP (:8087),High,Wave 1 Intel (via orjanj)
+115.231.176.128,IPv4,C2-PayloadHost,"NemesIIS campaign staging/C2 IP (:7878, :7899)",High,Wave 1 Intel (via orjanj)
+200.125.32.10,IPv4,C2-PayloadHost,NemesIIS campaign staging/C2 IP,High,Cisco Talos
+102.220.160.82,IPv4,C2-WebshellHost,Nx-zD panel & Nxploited.aspx/php webshell host,High,Kagias / Lupovis
+194.60.201.40,IPv4,C2-RAT,"Gh0st RAT stager (:1795/1hu1.exe) and C2 (:4520, AS51167)",High,watchTowr Labs
+43.240.222.129,IPv4,C2-Botnet,"GX bot staging (:8181/serverr.exe) and C2 (:1999, d.yuetu.xin)",High,r3nzsec (Link 30)
+198.13.159.41,IPv4,Actor-Staging,SharePoint body-C# MachineKey stealer (AS399629),High,Lupovis Insights
+154.201.91.13,IPv4,Actor-Staging,GX bot exploit & multi-CVE actor IP (X-NemesIIS),High,r3nzsec (Link 30) / Lupovis
+51.79.162.49,IPv4,Exfil-Server,AI-agent authorised-pentest campaign HTTP PUT exfil receiver (recv.py),High,Lupovis Insights
+167.104.103.8,IPv4,Exfil-Server,Rival crew ta_v6 / push.ps1 exfiltration server,High,Lupovis Insights
+143.198.171.155,IPv4,PayloadHost,Sorry 57-page loader payload host (hello.png .NET assembly),High,Lupovis Insights
+64.225.113.131,IPv4,PayloadHost,Sorry 57-page loader payload host (hello.png .NET assembly),High,Lupovis Insights
+176.65.149.159,IPv4,Actor-Staging,Cloudflare Workers nc.ps1 secret-stealer operator (X-C),High,Lupovis Insights
+176.65.148.91,IPv4,Actor-Staging,Cloudflare Workers nc.ps1 secret-stealer operator (X-C),High,Lupovis Insights
+206.187.203.9,IPv4,PayloadHost,"Stage-2 payload server (:5210 /Server.exe, /svchost.exe)",High,Lupovis Insights
+77.239.124.139,IPv4,PayloadHost,PowerShell bearer-token bootstrap server (:6477/v1/bootstrap),High,Lupovis Insights
+179.43.183.154,IPv4,C2-PayloadHost,Payload & C2 host (/dl/nk_fud_multi4.exe -> nkp6.exe),High,WithSecure W-Labs
+197.255.224.29,IPv4,PayloadHost,Staged PrivEsc framework host (:8384 cap.run-<hex>.ps1),High,WithSecure W-Labs
+191.101.130.216,IPv4,C2-ReverseShell,Reverse shell destination (:8080),High,WithSecure W-Labs
+156.246.93.111,IPv4,PayloadHost,install.ps1 miner installer fleet (:8081/install.ps1),High,WithSecure W-Labs
+143.246.58.21,IPv4,PayloadHost,"install.ps1 miner installer fleet (:8081/install.ps1, c05.143-246-58-21.sslip.io)",High,WithSecure W-Labs
+34.217.81.224,IPv4,MiningPool-C2,YK toolkit TLS-pinned backup XMRig pool (:3000),High,r3nzsec (Link 30)
+98.83.120.7,IPv4,MiningPool-C2,YK toolkit TLS-pinned backup XMRig pool (:3001),High,r3nzsec (Link 30)
+170.39.193.185,IPv4,PayloadHost,Chrome-2.exe worm/scanner relay (:8000/ssr/server),High,r3nzsec (Link 30)
+146.19.69.62,IPv4,PayloadHost,XMRig archive host (:8080/xmrig.zip; promoted from 0gtweet scanner list),High,WithSecure W-Labs / 0gtweet (Link 12)
+103.85.20.214,IPv4,PayloadHost,PrivEsc tool host (:20000/PrintSpoofer64.exe),High,WithSecure W-Labs
+156.229.27.131,IPv4,PayloadHost,Tunneling tool host (/plink.exe),High,WithSecure W-Labs
+158.247.202.78,IPv4,PayloadHost,SSH persistence key host (/administrators_authorized_keys),High,WithSecure W-Labs
+9.247.136.111,IPv4,PayloadHost,"Dropper host (/t4.exe, /t6.exe)",High,WithSecure W-Labs
+92.44.163.16,IPv4,PayloadHost,Payload host (/m51.exe),High,WithSecure W-Labs
+200.125.32.102,IPv4,PayloadHost,Payload host (:8080/m63.exe),High,WithSecure W-Labs
+203.91.76.102,IPv4,PayloadHost,Payload host (:1058/h),High,WithSecure W-Labs
+151.243.18.14,IPv4,PayloadHost,Payload host (:8000/svchoost.exe),High,WithSecure W-Labs
+43.165.186.129,IPv4,PayloadHost,Batch dropper host (/d.bat),High,WithSecure W-Labs
+211.101.239.28,IPv4,PayloadHost,Payload host (:8182/Mir200/map/nmdl.exe),High,WithSecure W-Labs
+70.34.206.199,IPv4,PayloadHost,Webshell staging host (:8000/w.aspx),High,WithSecure W-Labs
+64.83.17.253,IPv4,PayloadHost,Webshell staging host (:8000/nx.aspx),High,WithSecure W-Labs
+23.166.88.6,IPv4,Actor-ExploitOrStaging,Field Effect Dec 9-10 mixed exploit source / staging IP (alert on outbound; inbound needs URI corroboration),Medium,Field Effect / Thomas Marcussen
+38.114.120.119,IPv4,Actor-ExploitOrStaging,Field Effect Dec 9-10 mixed exploit source / staging IP (alert on outbound; inbound needs URI corroboration),Medium,Field Effect / Thomas Marcussen
+45.248.9.172,IPv4,Actor-ExploitOrStaging,Field Effect Dec 9-10 mixed exploit source / staging IP (alert on outbound; inbound needs URI corroboration),Medium,Field Effect / Thomas Marcussen
+179.43.175.22,IPv4,Actor-ExploitOrStaging,Field Effect Dec 9-10 mixed exploit source / staging IP (alert on outbound; inbound needs URI corroboration),Medium,Field Effect / Thomas Marcussen
+103.124.107.147,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+138.68.41.165,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+167.104.97.64,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+168.144.139.48,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+198.211.100.122,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+47.111.107.38,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+47.97.105.84,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+85.155.149.11,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+89.117.1.152,IPv4,Actor-ExploitOrScanner,SOCRadar reported attacker/scanner IP (alert on outbound; inbound needs URI corroboration),Medium,SOCRadar (Link 5)
+34.80.75.158,IPv4,HistoricalScanner-DoNotAutoBlock,PwnDefend 48h honeypot exploit source IP (hunt lead only; do not blindly block),Low,PwnDefend (Link 10)
+72.60.114.212,IPv4,HistoricalScanner-DoNotAutoBlock,PwnDefend 48h honeypot exploit source IP (hunt lead only; do not blindly block),Low,PwnDefend (Link 10)
+23.227.203.213,IPv4,HistoricalScanner-DoNotAutoBlock,PwnDefend 48h honeypot exploit source IP (hunt lead only; do not blindly block),Low,PwnDefend (Link 10)
+80.66.66.66,IPv4,HistoricalScanner-DoNotAutoBlock,PwnDefend 48h honeypot exploit source IP (hunt lead only; do not blindly block),Low,PwnDefend (Link 10)
+195.187.53.122,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+202.79.161.61,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+167.86.122.185,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+70.34.254.219,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+103.47.145.180,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+46.19.138.202,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+86.156.92.217,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+80.1.236.228,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+206.212.255.108,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+41.135.68.225,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+158.101.73.70,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+130.94.11.249,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+149.102.235.41,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+107.189.14.87,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+107.174.228.78,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+216.108.228.39,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+107.175.172.60,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+192.252.180.116,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+172.245.89.35,IPv4,HistoricalScanner-DoNotAutoBlock,0gtweet WinSxS IIS log probe source IP (hunt lead only; do not blindly block),Low,0gtweet (Link 12)
+192.236.152.52,IPv4,HistoricalScanner-DoNotAutoBlock,PrevidianCyber Dec 9-10 IIS exploit probe source IP (hunt lead only; do not blindly block),Low,PrevidianCyber
+23.95.230.28,IPv4,HistoricalScanner-DoNotAutoBlock,PrevidianCyber Dec 9-10 IIS exploit probe source IP (hunt lead only; do not blindly block),Low,PrevidianCyber
+188.253.112.109,IPv4,HistoricalScanner-DoNotAutoBlock,PrevidianCyber Dec 9-10 IIS exploit probe source IP (hunt lead only; do not blindly block),Low,PrevidianCyber
+47.103.211.180,IPv4,HistoricalScanner-DoNotAutoBlock,PrevidianCyber Dec 9-10 IIS exploit probe source IP (hunt lead only; do not blindly block),Low,PrevidianCyber
+69.48.229.121,IPv4,HistoricalScanner-DoNotAutoBlock,PrevidianCyber Dec 9-10 IIS exploit probe source IP (hunt lead only; do not blindly block),Low,PrevidianCyber
+1.15.245.10,IPv4,HistoricalScanner-DoNotAutoBlock,r3nzsec Exchange honeypot inbound exploit/enum source IP (hunt lead only; do not blindly block),Low,r3nzsec (Link 30)
+168.93.198.19,IPv4,HistoricalScanner-DoNotAutoBlock,r3nzsec Exchange honeypot inbound exploit/enum source IP (hunt lead only; do not blindly block),Low,r3nzsec (Link 30)
+74.255.67.50,IPv4,HistoricalScanner-DoNotAutoBlock,r3nzsec Exchange honeypot inbound exploit/enum source IP (hunt lead only; do not blindly block),Low,r3nzsec (Link 30)
+85.155.14.17,IPv4,HistoricalScanner-DoNotAutoBlock,r3nzsec Exchange honeypot inbound exploit/enum source IP (hunt lead only; do not blindly block),Low,r3nzsec (Link 30)
+45.138.12.45,IPv4,HistoricalScanner-DoNotAutoBlock,Lupovis observed inbound exploit source IP (hunt lead only; do not blindly block),Low,Lupovis Insights
+107.172.10.154,IPv4,HistoricalScanner-DoNotAutoBlock,Lupovis observed inbound exploit source IP (hunt lead only; do not blindly block),Low,Lupovis Insights
+152.42.129.76,IPv4,HistoricalScanner-DoNotAutoBlock,Lupovis observed inbound exploit source IP (hunt lead only; do not blindly block),Low,Lupovis Insights
+20.127.97.15,IPv4,HistoricalScanner-DoNotAutoBlock,Lupovis observed inbound exploit source IP (hunt lead only; do not blindly block),Low,Lupovis Insights
+34.147.234.65,IPv4,HistoricalScanner-DoNotAutoBlock,r3nzsec Exchange honeypot inbound exploit/enum source IP (hunt lead only; do not blindly block),Low,r3nzsec (Link 30)
+189.24.66.66,IPv4,HistoricalScanner-DoNotAutoBlock,HoneyLabs sensor inbound exploit source IP (hunt lead only; do not blindly block),Low,HoneyLabs (via orjanj)
+45.67.86.85,IPv4,HistoricalScanner-DoNotAutoBlock,HoneyLabs sensor inbound exploit source IP (hunt lead only; do not blindly block),Low,HoneyLabs (via orjanj)
+179.236.99.85,IPv4,HistoricalScanner-DoNotAutoBlock,HoneyLabs sensor inbound exploit source IP (hunt lead only; do not blindly block),Low,HoneyLabs (via orjanj)
+150.241.246.7,IPv4,HistoricalScanner-DoNotAutoBlock,HoneyLabs sensor inbound exploit source IP (hunt lead only; do not blindly block),Low,HoneyLabs (via orjanj)
+95.135.181.100,IPv4,HistoricalScanner-DoNotAutoBlock,HoneyLabs sensor inbound exploit source IP (hunt lead only; do not blindly block),Low,HoneyLabs (via orjanj)
+104.28.248.88,IPv4,SharedProxy-DoNotBlock,"Cloudflare WARP/CDN shared egress IP (AS13335) abused by YK toolkit; hunt-correlate only, NEVER block",Low,r3nzsec (Link 30) / KQL Audit
+kaquanhao.oss-cn-hongkong.aliyuncs.com,Domain,PayloadHost-CloudBucket,"Aliyun OSS bucket hosting svchost.exe payload (block exact bucket host only, never aliyuncs.com)",High,Huntress (Link 2)
+c05.45-39-198-18.sslip.io,Domain,C2-PayloadHost,c05 miner fleet sslip.io hostname (45.39.198.18),High,Huntress (Link 2) / Acronis TRU
+td-pool-01.f1push-eino.workers.dev,Domain,C2-CloudWorker,TdAgent Cloudflare Worker pool endpoint (/pool; never block workers.dev),High,Arctic Wolf Labs
+pub-9156483da38d45109355f96a7ae12cc1.r2.dev,Domain,PayloadHost-CloudBucket,Cloudflare R2 staging bucket (never block r2.dev),High,Huntress / Wave 1 Intel
+localaiphotoshop.com,Domain,C2-PayloadHost,Elastic-tracked NemesIIS staging/C2 domain,High,Elastic Security Labs (Link 11)
+near-copper-alligator.myfilebase.com,Domain,PayloadHost-IPFS,Filebase IPFS gateway hosting NemesIIS payload (never block myfilebase.com),High,Elastic (Link 11) / SophosLabs
+xmr-eu1.nanopool.org,Domain,MiningPool,Public Monero mining pool used by NemesIIS miners (correlate with suspicious process),Medium,Huntress (Link 2)
+moneroocean.stream,Domain,MiningPool,Public MoneroOcean mining pool (gulf.moneroocean.stream:443 TdAgent bridge; correlate with process),Medium,Arctic Wolf Labs
+179.43.175.22.nip.io,Domain,C2-PayloadHost,Field Effect nip.io staging hostname,High,Field Effect / Thomas Marcussen
+888317.xyz,Domain,C2-Server,TDGate / TdAgent fallback C2 domain,High,Arctic Wolf Labs / Kagias
+docushare.b-cdn.net,Domain,PayloadHost-CDN,BunnyCDN pull zone hosting NemesIIS payload (never block b-cdn.net),High,Wave 1 Intel (via orjanj)
+filebin.net/nemesiis2026,URLPath,PayloadHost-Path,Filebin staging URL path (HTTP/proxy URL match only; never block filebin.net),High,Wave 1 Intel (via orjanj)
+un.info.np/users/app_protected_files,URLPath,PayloadHost-Path,Compromised staging URL path (HTTP/proxy URL match; PS DNS cache checks un.info.np),High,Elastic (Link 11) / Wave 1
+neme.excellentboy.xyz,Domain,C2-PayloadHost,Dedicated NemesIIS actor C2/payload domain,High,Wave 1 Intel
+123872.xyz,Domain,C2-Server,TDGate primary Rust implant C2 domain,High,Kagias / Arctic Wolf
+relay.coral-86.eu.org,Domain,C2-Relay,nms relay domain hosting /nc.ps1,High,WithSecure / Wave 1 Intel
+plexmex1bcd.tech,Domain,C2-Server,N-able embedded Python payload C2 domain (proxy2.plexmex1bcd.tech),High,N-able (via orjanj)
+gitlabresource.com,Domain,PayloadHost,Typosquatted payload host (/iis.js),High,Wave 1 Intel
+i.vietnam852.com,Domain,C2-PayloadHost,NemesIIS post-ex staging/C2 domain,High,Wave 1 Intel
+ftp.vietnam852.com,Domain,PayloadHost-FTP,NemesIIS post-ex FTP staging domain,High,Wave 1 Intel
+ssl.aaaaaaaa.cyou,Domain,C2-Server,NemesIIS post-ex C2 domain,High,Wave 1 Intel
+recorde.nameresolve.online,Domain,C2-Server,NemesIIS post-ex C2 domain,High,Wave 1 Intel
+hxbdoor.one,Domain,C2-Server,NemesIIS backdoor C2 domain,High,Wave 1 Intel
+downlsrv.com,Domain,PayloadHost,NemesIIS payload download domain,High,Wave 1 Intel
+geo.plainupdate.com,Domain,C2-PayloadHost,NemesIIS payload/C2 domain,High,Wave 1 Intel
+ultimatesoft.net,Domain,PayloadHost,"Credential extraction tool host (/dpapimig.exe, /extract64.exe)",High,WithSecure W-Labs
+2oc.contentkeeper.io,Domain,C2-Exfil,DNS/HTTP C2 exfil endpoint (/opc?d=...),High,SophosLabs CSV
+r87.me,Domain,OOB-DNS-Canary,Out-of-band DNS callback domain observed in exploit verification (boundary-anchor only),Medium,Wave 1 Intel
+greedycat.oss-cn-hongkong.aliyuncs.com,Domain,PayloadHost-CloudBucket,Aliyun OSS bucket hosting WDSEnum sideload (never block aliyuncs.com),High,Acronis TRU
+xchat-cdn.oss-accelerate.aliyuncs.com,Domain,PayloadHost-CloudBucket,Aliyun OSS bucket hosting /V9NWIN/7z.dll and 7z.exe (never block aliyuncs.com),High,Acronis TRU / Wave 1
+nemesis-relay.infraestrutura-dab.workers.dev,Domain,C2-CloudWorker,Cloudflare Worker relay serving /nc.ps1 (never block workers.dev),High,Lupovis / Wave 1
+nemesis-relay.coral-86-2.workers.dev,Domain,C2-CloudWorker,Cloudflare Worker relay serving /nc.ps1 (never block workers.dev),High,WithSecure / Wave 1
+wispy-glade-2b61.leovo9304.workers.dev,Domain,PayloadHost-CloudWorker,Cloudflare Worker serving /dl/w3pt3.exe (never block workers.dev),High,Wave 1 Intel
+pub-9f713b44098e49fc88246a955a24dd58.r2.dev,Domain,PayloadHost-CloudBucket,TDGate Cloudflare R2 bootstrap host (/bootstrap.txt; never block r2.dev),High,Arctic Wolf / Kagias
+webcast-lou-operating-fellowship.trycloudflare.com,Domain,PayloadHost-Tunnel,Cloudflare Quick Tunnel serving /py2bd/c2py38-v2.8.zip (never block trycloudflare.com),High,Broadcom Symantec
+exoticamart.oss-ap-southeast-1.aliyuncs.com,Domain,PayloadHost-CloudBucket,Aliyun OSS staging bucket (never block aliyuncs.com),High,Bitdefender Labs
+twsssssssssss-1380831935.cos.ap-singapore.myqcloud.com,Domain,PayloadHost-CloudBucket,Tencent COS staging bucket (never block myqcloud.com),High,SophosLabs CSV
+alphaprod.s3.amazonaws.com/AWS/100__destined_for_your_love_936022961,URLPath,PayloadHost-CloudBucket,AWS S3 bucket path hosting Chrome-2.exe miner/worm (never block s3.amazonaws.com),High,pseudosu / r3nzsec (Link 30)
+9a84bfeab8f425.app.lhr.life,Domain,PayloadHost-Tunnel,localhost.run tunnel serving /rexan2.hta (never block lhr.life),High,SophosLabs CSV
+ab5fa5cf6b3037.app.lhr.life,Domain,PayloadHost-Tunnel,localhost.run tunnel serving /rexan2.hta (never block lhr.life),High,SophosLabs CSV
+etyoz-23-234-91-217.run.pinggy-free.link,Domain,PayloadHost-Tunnel,Pinggy tunnel serving /rexan.vbs (never block pinggy-free.link),High,SophosLabs CSV
+c2.64.89.161.7.sslip.io,Domain,C2-Server,sslip.io C2 hostname resolving to 64.89.161.7,High,SophosLabs / Wave 1
+167-114-187-145.sslip.io,Domain,C2-PayloadHost,sslip.io staging hostname resolving to 167.114.187.145,High,SophosLabs / Wave 1
+45-207-225-224.sslip.io,Domain,C2-PayloadHost,sslip.io staging hostname resolving to 45.207.225.224,High,SophosLabs / Wave 1
+94.183.156.20.sslip.io,Domain,PayloadHost,"Miner guard script host (/miner/guard.ps1, resolving to 94.183.156.20)",High,WithSecure W-Labs
+sss.9gvjj3.dnslog.cn,Domain,OOB-DNS-Canary,DNSLog OOB callback subdomain used during exploitation confirmation,High,SophosLabs CSV
+d.yuetu.xin,Domain,C2-Botnet,GX bot C2 domain resolving to 43.240.222.129:1999,High,r3nzsec (Link 30)
+openclowrestui.com,Domain,C2-Server,Notepad++ plugin backdoor builder and C2 panel (/api/v2),High,Lupovis Insights
+sync.microsoftupdateonline.com,Domain,C2-PayloadHost,Typosquatted C2 and payload staging domain,High,WithSecure W-Labs
+devcloud.omikai.com,Domain,PayloadHost,"Miner driver and config host (/assets/font/WinRing0x64.sys, o.json, config.json)",High,WithSecure / SophosLabs
+c2.179.43.183.154.sslip.io,Domain,C2-Server,WithSecure-tracked sslip.io C2 resolving to 179.43.183.154,High,WithSecure W-Labs
+c05.143-246-58-21.sslip.io,Domain,PayloadHost,c05 miner fleet sslip.io hostname resolving to 143.246.58.21,High,WithSecure W-Labs
+64.89.161.7,IPv4,C2-Server,Bare IPv4 backing c2.64.89.161.7.sslip.io (direct IP fallback),High,SophosLabs / Wave 1
+94.183.156.20,IPv4,PayloadStaging,Bare IPv4 backing 94.183.156.20.sslip.io/miner/guard.ps1 (direct IP fallback),High,WithSecure W-Labs
+103.121.91.75,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://103.121.91.75/w,High,SophosLabs CSV
+103.142.212.35,IPv4,PayloadStaging,Payload/C2 URL: http://103.142.212.35/up.bin,High,SophosLabs CSV
+103.163.66.187,IPv4,PayloadStaging,Payload/C2 URL: http://103.163.66.187/static/a8f3c2.txt,High,SophosLabs CSV
+103.40.14.87,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+103.88.33.101,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+104.233.151.35,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+105.66.133.67,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+106.51.68.70,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+107.149.188.45,IPv4,PayloadStaging,NemesIIS exploitation / payload infrastructure,High,Datadog Security Labs
+110.42.32.117,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+111.124.198.113,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+111.170.153.149,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+111.93.127.58,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://111.93.127.58/k7fq2m_b64.txt,High,SophosLabs CSV
+113.20.3.196,IPv4,PayloadStaging,NemesIIS exploitation / payload infrastructure,High,Datadog Security Labs
+114.66.36.40,IPv4,PayloadStaging,From Sophos telemetry; NemesIIS exploitation / staging infrastructure,High,SophosLabs CSV / Cisco Talos
+116.62.4.149,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+117.187.184.207,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+117.238.234.161,IPv4,PayloadStaging,Payload/C2 URL: http://117.238.234.161/healthcheck.exe,High,SophosLabs CSV
+120.199.9.131,IPv4,PayloadStaging,From Sophos telemetry; NemesIIS exploitation / staging infrastructure,High,SophosLabs CSV / Cisco Talos
+120.29.5.1,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+124.222.21.29,IPv4,PayloadStaging,Payload/C2 URL: http://124.222.21.29:443/swt,High,SophosLabs CSV
+130.94.92.168,IPv4,PayloadStaging,Payload/C2 URL: http://130.94.92.168:18080/GodPotato-NET4.exe; Payload/C2 URL: http://130.94.92.168/test.txt,High,SophosLabs CSV
+132.243.175.146,IPv4,PayloadStaging,Payload/C2 URL: http://132.243.175.146/hh.exe,High,SophosLabs CSV
+136.244.112.248,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://136.244.112.248:4444/a.txt,High,SophosLabs CSV
+140.235.39.236,IPv4,PayloadStaging,Payload/C2 URL: http://140.235.39.236/u,High,SophosLabs CSV
+144.52.87.11,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+144.52.87.41,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+144.76.60.58,IPv4,PayloadStaging,Payload/C2 URL: http://144.76.60.58:8500/MyDQBfVEiw/caonimabi.txt,High,SophosLabs CSV
+146.19.49.222,IPv4,C2,NemesIIS campaign infrastructure; Divert Cloud unmapped source/second-order C2 IPv4 block,High,Field Effect / Divert Cloud / Divert Cloud
+146.4.7.30,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+146.70.147.23,IPv4,PayloadStaging,Payload/C2 URL: https://146.70.147.23:443/download/hello_main.aspx,High,SophosLabs CSV
+149.104.31.205,IPv4,PayloadStaging,Payload/C2 URL: http://149.104.31.205/_u/a7f3c9e2d1b6e40c/dll/210.61.153.169.src,High,SophosLabs CSV
+149.104.78.225,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://149.104.78.225:44482/dl/14f853f47839f2b6,High,SophosLabs CSV
+152.233.30.18,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+153.126.164.182,IPv4,PayloadStaging,Payload/C2 URL: http://153.126.164.182:443/update.exe,High,SophosLabs CSV
+155.117.98.101,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://155.117.98.101:2234/cve.exe,High,SophosLabs CSV
+156.234.168.2,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+159.65.135.219,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://159.65.135.219/cache/fonts.bin,High,SophosLabs CSV
+167.172.148.209,IPv4,PayloadStaging,Payload/C2 URL: http://167.172.148.209:80/7d7f94ffc8.ps1; Observed NemesIIS post-ex / staging IP,High,SophosLabs CSV / Arctic Wolf
+169.197.142.15,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+171.232.252.238,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+172.67.168.131,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+176.52.129.69,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+177.11.55.112,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+180.188.16.105,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+181.193.33.234,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+183.82.123.79,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+185.194.53.220,IPv4,PayloadStaging,Payload/C2 URL: http://185.194.53.220:8787/; Payload/C2 URL: http://185.194.53.220:8787/s/FwGlkJh0D0ZRpmdKm-WTK3q2IqzL7I_S/PrintSpoofer64.exe,High,SophosLabs CSV
+185.211.100.226,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://185.211.100.226:1234/cheshi.exe,High,SophosLabs CSV
+185.229.190.98,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+185.23.253.98,IPv4,PayloadStaging,Payload/C2 URL: http://185.23.253.98/uploader.aspx,High,SophosLabs CSV
+188.166.25.149,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://188.166.25.149:9001/probe,High,SophosLabs CSV
+188.190.31.57,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+189.105.65.64,IPv4,PayloadStaging,From Sophos telemetry; NemesIIS exploitation / staging infrastructure,High,SophosLabs CSV / Cisco Talos
+189.172.26.35,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: https://189.172.26.35/,High,SophosLabs CSV
+196.206.225.68,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+196.206.225.70,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+196.251.102.210,IPv4,PayloadStaging,NemesIIS exploitation / payload infrastructure; Divert Cloud unmapped source/second-order C2 IPv4 block,High,Datadog Security Labs / Divert Cloud / Divert Cloud
+198.104.107.142,IPv4,PayloadStaging,Payload/C2 URL: http://198.104.107.142:8000/SdMon.exe,High,SophosLabs CSV
+198.38.83.6,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://198.38.83.6:9001,High,SophosLabs CSV
+2.57.122.12,IPv4,PayloadStaging,Payload staging / post-ex C2,High,Darktrace
+2.59.219.38,IPv4,PayloadStaging,Payload/C2 URL: http://2.59.219.38:8151/404_1.txt,High,SophosLabs CSV
+201.235.66.22,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+204.12.163.85,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+206.206.125.75,IPv4,C2,found in b904104a5df80621e7d69f3c96ece5868e3c99d8,High,SophosLabs CSV
+206.238.180.72,IPv4,PayloadStaging,Payload/C2 URL: http://206.238.180.72:443/msvcp.dll; Payload/C2 URL: http://206.238.180.72:443/msvcp140.dll,High,SophosLabs CSV
+208.123.119.125,IPv4,PayloadStaging,Payload/C2 URL: http://208.123.119.125:54346/sspicli.dll,High,SophosLabs CSV
+210.1.226.5,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://210.1.226.5:8000/main.lua,High,SophosLabs CSV
+211.167.38.218,IPv4,PayloadStaging,Observed NemesIIS post-ex / staging IP,High,Arctic Wolf
+211.167.38.226,IPv4,PayloadStaging,Observed NemesIIS post-ex / staging IP,High,Arctic Wolf
+217.138.201.140,IPv4,PayloadStaging,Payload/C2 URL: http://217.138.201.140:8988/swt,High,SophosLabs CSV
+221.121.2.177,IPv4,PayloadStaging,Payload/C2 URL: http://221.121.2.177:18080/l.exe,High,SophosLabs CSV
+222.138.96.137,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+23.166.88.129,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+23.166.88.228,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire / Coralogix
+23.166.88.28,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+23.94.252.94,IPv4,PayloadStaging,NemesIIS payload / RAT C2 infrastructure,High,N-able
+23.95.190.126,IPv4,PayloadStaging,Payload/C2 URL: http://23.95.190.126:8767/h?c=,High,SophosLabs CSV
+31.24.80.50,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+36.154.76.210,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+38.107.226.234,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+38.143.66.60,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+38.55.133.238,IPv4,PayloadStaging,Payload/C2 URL: http://38.55.133.238:32002/api/installer/download?sheetId=DBJB5cm1gaY&platform=win32&kind=ps1; Payload/C2 URL: http://38.55.133.238:32002?sheetId=DBJB5cm1gaY&pla...,High,SophosLabs CSV
+38.60.235.144,IPv4,PayloadStaging,Payload/C2 URL: http://38.60.235.144:8000/systemb.exe,High,SophosLabs CSV
+38.75.137.171,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+38.91.106.108,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+38.91.107.112,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire / Coralogix
+38.98.2.33,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+38.98.2.44,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+42.61.41.5,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+43.163.227.71,IPv4,PayloadStaging,From Sophos telemetry; NemesIIS payload / RAT C2 infrastructure,High,SophosLabs CSV / N-able / Divert Cloud / Divert Cloud
+43.226.58.240,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+45.136.184.135,IPv4,PayloadStaging,Compromise C2 / staging IP (45.136.184.135.static.xtom.com),High,SecurityHQ Adversary Labs
+45.61.129.114,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://45.61.129.114/o.dat,High,SophosLabs CSV / Blumira / Darktrace
+45.82.101.9,IPv4,PayloadStaging,Payload/C2 URL: http://45.82.101.9:8060/prvt2k7.exe,High,SophosLabs CSV
+46.30.188.173,IPv4,C2,found in b904104a5df80621e7d69f3c96ece5868e3c99d8,High,SophosLabs CSV
+46.36.35.71,IPv4,PayloadStaging,Payload/C2 URL: http://46.36.35.71:8899/font.exe,High,SophosLabs CSV
+47.243.64.18,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+47.79.86.207,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+48.102.239.2,IPv4,PayloadStaging,Observed NemesIIS exploitation / payload infrastructure; Divert Cloud unmapped source/second-order C2 IPv4 block,High,Darktrace / Divert Cloud / Divert Cloud
+51.146.240.30,IPv4,PayloadStaging,Hosts hcons-agent launcher http://51.146.240.30/vmware.exe,High,HarfangLab TRR261201
+51.15.109.222,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+51.75.116.50,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+52.247.250.166,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://52.247.250.166/,High,SophosLabs CSV
+58.87.96.44,IPv4,PayloadStaging,From Sophos telemetry; NemesIIS exploitation / staging infrastructure,High,SophosLabs CSV / Cisco Talos
+59.110.156.10,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+64.120.92.37,IPv4,PayloadStaging,Payload/C2 URL: http://64.120.92.37/py2bd/install_user.ps1,High,SophosLabs CSV
+64.176.59.221,IPv4,PayloadStaging,NemesIIS payload / RAT C2 infrastructure,High,N-able
+64.204.80.111,IPv4,PayloadStaging,Payload/C2 URL: http://64.204.80.111/VMware.exe,High,SophosLabs CSV
+66.154.101.49,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://66.154.101.49:40000/4ohh,High,SophosLabs CSV
+67.205.0.146,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+67.220.7.79,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+67.220.73.34,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire / Coralogix
+67.220.85.202,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+68.164.5.119,IPv4,C2,From Sophos telemetry; Observed NemesIIS exploit/scanner source,High,SophosLabs CSV / watchTowr Labs iocs.md
+68.168.29.21,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+68.168.29.23,IPv4,C2,From Sophos telemetry; eSentire observed NemesIIS exploitation/probe source,High,SophosLabs CSV / eSentire
+68.221.224.102,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+72.2.1.24,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+77.74.96.2,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+8.138.87.19,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+8.221.108.61,IPv4,PayloadStaging,From Sophos telemetry; Payload/C2 URL: http://8.221.108.61/vmtoolsd.exe,High,SophosLabs CSV
+81.22.193.248,IPv4,PayloadStaging,Payload/C2 URL: https://81.22.193.248:8443/stage.ps1,High,SophosLabs CSV
+82.156.215.91,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+83.96.72.1,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+84.32.70.155,IPv4,PayloadStaging,Payload/C2 URL: https://84.32.70.155:9443/t/p.aspx; Payload/C2 URL: https://84.32.70.155:9443/t/p.aspx?t=831bcdcabba934563d11fb95303c28a8570404ca5c05dec222faf663fcd6dd2f,High,SophosLabs CSV
+89.39.66.235,IPv4,PayloadStaging,Payload/C2 URL: http://89.39.66.235:80/download/explorer.bat,High,SophosLabs CSV
+91.231.186.50,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+94.103.168.97,IPv4,C2,From Sophos telemetry,High,SophosLabs CSV
+95.179.136.140,IPv4,PayloadStaging,Payload/C2 URL: http://95.179.136.140:8080/sv1.dat,High,SophosLabs CSV
+103.151.172.25,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+103.7.117.179,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+103.96.1.40,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+104.248.198.37,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP; Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,HoneyLabs / Divert Cloud
+104.248.205.91,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+104.248.82.37,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+104.28.195.187,IPv4,ExploitSource-DoNotAutoBlock,Shared Cloudflare WARP proxy observed in unmapped Divert IoC block (low confidence) (hunt lead only; do not blindly block),Low,Divert Cloud
+104.28.227.186,IPv4,ExploitSource-DoNotAutoBlock,Shared Cloudflare WARP proxy observed in unmapped Divert IoC block (low confidence) (hunt lead only; do not blindly block),Low,Divert Cloud
+108.181.0.63,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+110.235.49.92,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye Security
+125.115.119.160,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+129.148.40.20,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+134.122.137.20,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+134.122.55.196,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+134.195.197.192,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+134.195.198.8,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+134.209.196.5,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+134.209.214.41,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+137.184.195.44,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+137.220.129.21,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+137.220.133.186,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+137.220.137.164,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+138.19.117.245,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye Security
+138.197.154.169,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+139.64.164.31,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+142.93.137.231,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+142.93.230.107,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+143.110.248.102,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+143.198.150.210,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+143.198.48.159,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+143.244.55.162,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+144.91.96.31,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+146.0.236.50,IPv4,ExploitSource-DoNotAutoBlock,Corroborated NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye / SRA
+146.190.229.28,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+146.190.35.59,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+146.70.113.106,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+146.70.117.56,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+146.70.14.25,IPv4,ExploitSource-DoNotAutoBlock,Corroborated NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye / SRA
+147.182.206.187,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+150.251.32.249,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+153.56.255.240,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye Security
+156.67.218.37,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+157.254.222.237,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+159.223.213.65,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+159.223.214.172,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+159.223.219.212,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+159.223.237.211,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+159.223.33.120,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+159.65.205.31,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+159.65.90.60,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+162.243.114.228,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+162.33.179.204,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+164.90.193.86,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+164.90.203.159,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+164.92.153.42,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+164.92.213.82,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+165.154.207.121,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+165.154.254.133,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+167.71.2.78,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP; Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,HoneyLabs / Divert Cloud
+167.71.73.75,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+167.71.76.59,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+167.99.218.171,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+167.99.41.116,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+169.197.142.177,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source; Coralogix observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire / Coralogix
+172.245.30.53,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+172.86.84.235,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+172.99.188.26,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+176.65.149.163,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+178.128.246.176,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+178.128.246.40,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP; Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,HoneyLabs / Divert Cloud
+178.128.254.135,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+178.128.255.38,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+178.128.46.165,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+178.20.55.16,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+178.62.196.82,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+178.62.241.102,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+180.210.220.54,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+182.134.26.223,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+185.129.61.4,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+185.216.105.148,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+185.220.100.242,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+185.220.100.244,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+185.220.101.130,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+185.220.101.184,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+185.93.89.154,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+186.190.215.162,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+187.15.134.252,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+188.0.175.173,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+188.166.103.124,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+188.166.104.135,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+188.166.109.9,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+188.166.115.134,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+188.166.120.117,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+188.166.49.40,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+188.166.61.193,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+188.166.86.210,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+192.42.116.100,IPv4,ExploitSource-DoNotAutoBlock,Tor exit / exploit source IP (hunt lead only; do not blindly block),Low,Field Effect
+192.42.116.108,IPv4,ExploitSource-DoNotAutoBlock,Tor exit / exploit source IP (hunt lead only; do not blindly block),Low,Field Effect
+192.42.116.143,IPv4,ExploitSource-DoNotAutoBlock,Tor exit / exploit source IP (hunt lead only; do not blindly block),Low,Field Effect
+192.42.116.144,IPv4,ExploitSource-DoNotAutoBlock,Tor exit / exploit source IP (hunt lead only; do not blindly block),Low,Field Effect
+192.42.116.17,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+192.42.116.49,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+192.42.116.52,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+192.42.116.94,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+192.42.116.98,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+195.178.110.18,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+2.56.122.244,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+20.225.51.143,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+203.55.81.2,IPv4,ExploitSource-DoNotAutoBlock,Exploit source IP; Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,Field Effect / watchTowr Labs iocs.md
+206.119.184.30,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+206.189.1.160,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+206.189.14.15,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+208.87.206.121,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+209.126.125.36,IPv4,ExploitSource-DoNotAutoBlock,Coralogix observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,Coralogix
+209.50.169.200,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+211.43.12.103,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+212.2.236.21,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+212.66.51.249,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+217.154.63.180,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP; Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,HoneyLabs / Divert Cloud
+218.72.77.7,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+23.129.64.180,IPv4,ExploitSource-DoNotAutoBlock,Tor exit / exploit source IP (hunt lead only; do not blindly block),Low,Field Effect
+23.148.180.192,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+23.154.136.177,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source; Coralogix observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire / Coralogix
+23.157.88.31,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source; Coralogix observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire / Coralogix
+23.81.40.18,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+23.94.74.244,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+27.130.115.161,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+31.40.205.155,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+34.101.232.26,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+34.105.195.128,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+34.107.97.40,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+34.116.82.72,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.12.146.108,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+34.128.104.90,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+34.128.76.186,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+34.151.179.211,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.156.195.149,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.50.32.246,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.64.51.134,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.64.71.235,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.64.83.133,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.74.131.106,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.81.44.74,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.87.220.44,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+34.92.77.26,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+35.197.168.49,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+35.227.17.230,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+35.244.94.157,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+38.110.1.132,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+38.114.123.5,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+38.60.125.177,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+38.91.106.5,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+38.91.107.101,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+38.99.82.151,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+42.200.172.254,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+43.167.217.64,IPv4,ExploitSource-DoNotAutoBlock,Corroborated NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye / SRA
+45.130.253.214,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.168,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.178,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.24,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.42,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.44,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.46,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.47,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.48,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.138.12.62,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.154.230.199,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.66.35.33,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.86.153.225,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+45.86.153.230,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+46.203.52.95,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+47.237.85.58,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+49.51.252.22,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+5.255.123.137,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+50.7.252.67,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+51.158.203.95,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+51.194.112.237,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+54.46.68.6,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+57.131.138.212,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+58.151.88.135,IPv4,ExploitSource-DoNotAutoBlock,Active IIS2Bleed (CVE-2026-145705) honeypot probe source; HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+64.177.59.177,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+64.225.77.89,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+64.227.158.5,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+64.227.73.36,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+64.23.190.1,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+66.240.246.89,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+67.220.72.79,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source; Coralogix observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire / Coralogix
+68.183.1.199,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+68.183.10.174,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+68.183.14.6,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+68.64.181.203,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+69.67.151.204,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+69.8.136.156,IPv4,ExploitSource-DoNotAutoBlock,Corroborated NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye / SRA
+71.6.242.87,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+71.6.245.177,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+71.6.245.230,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+71.6.246.115,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+71.6.246.34,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+74.208.24.179,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+74.50.120.36,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+77.216.191.205,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md
+78.129.222.175,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+8.218.234.140,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+80.190.78.249,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+85.155.15.120,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+85.155.15.124,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+85.155.15.128,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+85.155.15.47,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+87.83.64.13,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+87.98.227.134,IPv4,ExploitSource-DoNotAutoBlock,HoneyLabs NemesIIS honeypot exploit/probe IP (hunt lead only; do not blindly block),Low,HoneyLabs
+89.117.1.18,IPv4,ExploitSource-DoNotAutoBlock,Observed NemesIIS exploit/scanner source; Observed NemesIIS exploitation source (hunt lead only; do not blindly block),Low,watchTowr Labs iocs.md / RedEye Security
+91.216.32.72,IPv4,ExploitSource-DoNotAutoBlock,eSentire observed NemesIIS exploitation/probe source (hunt lead only; do not blindly block),Low,eSentire
+92.113.115.73,IPv4,ExploitSource-DoNotAutoBlock,Divert Cloud unmapped source/second-order C2 IPv4 block (hunt lead only; do not blindly block),Low,Divert Cloud
+92.118.204.235,IPv4,ExploitSource-DoNotAutoBlock,Corroborated NemesIIS exploitation source (hunt lead only; do not blindly block),Low,RedEye / SRA
+92.51.2.85,IPv4,ExploitSource-DoNotAutoBlock,Active IIS2Bleed (CVE-2026-145705) exploitation source (hunt lead only; do not blindly block),Low,Blumira
+www.ll0c.top,Domain,C2-PayloadStaging,cve.exe implant C2,High,HarfangLab TRR261201
+authshieldmax.com,Domain,C2-PayloadStaging,Notepad++ plugin-agent telemetry/task C2 (paired with openclowrestui.com),High,Divert Cloud
+ai4education.me,Domain,C2-PayloadStaging,Hosts /lGHVDcUniB/app_windows_amd64.exe,High,SophosLabs CSV / Cisco Talos
+cdn.kuemeranti.store,Domain,C2-PayloadStaging,Payload staging https://cdn.kuemeranti.store/p/wVyiY9e,High,SophosLabs CSV
+cloud.hello-guitar.com,Domain,C2-PayloadStaging,Payload staging /apps/richdocumentscode/dlllhost.exe,High,SophosLabs CSV
+einsteineducationecosystem.com,Domain,C2-PayloadStaging,Embedded C2/staging domain in sample b904104a5df80621e7d69f3c96ece5868e3c99d8,High,SophosLabs CSV
+fusioneconomynow.com,Domain,C2-PayloadStaging,Embedded C2/staging domain in sample b904104a5df80621e7d69f3c96ece5868e3c99d8,High,SophosLabs CSV
+foxxdentalpbx.mtechli.com,Domain,C2-PayloadStaging,Hosts /restapps/msedge.exe payload,High,SophosLabs CSV / Cynet
+hsstandup.com,Domain,C2-PayloadStaging,Hosts /vncutil64.exe on ports 80 and 8000,High,SophosLabs CSV
+support.globalmining-services.top,Domain,C2-PayloadStaging,Hosts /assets/dl/f3fda80c9e4d8a0d.txt payload,High,SophosLabs CSV
+tapfuse.io,Domain,C2-PayloadStaging,Hosts /raw/hax1.txt payload,High,SophosLabs CSV
+www.intranetntplc.com,Domain,C2-PayloadStaging,MeshAgent RMM C2 /meshagents?id=4&meshid=m3FH5eGx7ELM...,High,SophosLabs CSV
+www.ipabus.com,Domain,C2-PayloadStaging,Hosts /va.txt payload,High,SophosLabs CSV
+www.xuanying.dpdns.org,Domain,C2-PayloadStaging,Dynamic DNS C2/staging host,High,SophosLabs CSV
+gulf.moneroocean.stream,Domain,MiningPool,MoneroOcean XMRig mining pool subdomain (note: moneroocean.stream root already in DomainPattern; listing explicit subdomain for completeness),Medium,SophosLabs CSV
+chi.or.kr/1.exe,URLPath,CompromisedStaging-DoNotBlockRoot,Compromised third-party host serving 1.exe,Medium,SophosLabs CSV
+mindgo.com.tw/patches.zip,URLPath,CompromisedStaging-DoNotBlockRoot,Compromised third-party host serving patches.zip,Medium,SophosLabs CSV
+pre-unico.digital.gob.es/Monitoring/HealthCheck.aspx?k=HealthCheck2026,URLPath,CompromisedStaging-DoNotBlockRoot,Compromised third-party webshell / relay observed in Sophos telemetry,Medium,SophosLabs CSV
+pay.maria.org.tw,Domain,CompromisedStaging-DoNotBlockRoot,Compromised third-party staging URL in Sophos telemetry,Medium,SophosLabs CSV
+stablecoin-api.bilira.co/crypto/fees,URLPath,CompromisedStaging-DoNotBlockRoot,Observed staging/callback endpoint in Sophos telemetry,Medium,SophosLabs CSV
+d8264fad-071f-4138-86d3-432398fa91ef.webhook.site,Domain,AbusedServicePath-ExactMatchOnly,OOB exfiltration webhook (/notificaram_p_Default.aspx),High,SophosLabs CSV
+files.catbox.moe/0zkly4.ps1,URLPath,AbusedServicePath-ExactMatchOnly,PowerShell stager hosted on catbox.moe,High,SophosLabs CSV / Cisco Talos
+files.catbox.moe/nj8ao4.ps1,URLPath,AbusedServicePath-ExactMatchOnly,PowerShell stager hosted on catbox.moe,High,SophosLabs CSV
+temp.sh/loVUy/sysx.txt,URLPath,AbusedServicePath-ExactMatchOnly,Payload script hosted on temp.sh,High,SophosLabs CSV
+tmpfiles.org/dl/1796873175.f5a36d93456cb897/wOAVIM9jldrX/f2.ps1,URLPath,AbusedServicePath-ExactMatchOnly,PowerShell stager hosted on tmpfiles.org,High,SophosLabs CSV
+pastebin.com/raw/eEebS72f,URLPath,AbusedServicePath-ExactMatchOnly,"PowerShell stager hosted on Pastebin (also /raw/h1NE2ku9, /raw/FvX4YQcs, /raw/1ZKTADwU)",High,SophosLabs CSV
+eth.drpc.org,Domain,AbusedPublicRpc-ContextOnly,Public Ethereum RPC queried by NemesIIS Python EtherHiding C2 (contract 0xe2204a0869ace9db931fb79730ae9fa867a67de8); scope hunt to w3wp/python/powershell (public RPC; NEVER auto-block),Low,Darktrace / N-able / SophosLabs
+eth.merkle.io,Domain,AbusedPublicRpc-ContextOnly,Public Ethereum RPC queried by NemesIIS Python EtherHiding C2; scope hunt to w3wp/python/powershell (public RPC; NEVER auto-block),Low,N-able
+rpc.flashbots.net,Domain,AbusedPublicRpc-ContextOnly,Public Ethereum RPC queried by NemesIIS Python EtherHiding C2; scope hunt to w3wp/python/powershell (public RPC; NEVER auto-block),Low,N-able
+rpc.mevblocker.io,Domain,AbusedPublicRpc-ContextOnly,Public Ethereum RPC queried by NemesIIS Python EtherHiding C2; scope hunt to w3wp/python/powershell (public RPC; NEVER auto-block),Low,N-able
