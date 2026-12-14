@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Self-contained forensic evidence acquisition script for NemesIIS (CVE-2026-142748),
     CVE-2026-105519, and IIS2Bleed (CVE-2026-145705).
@@ -48,10 +48,10 @@
     Optional extra webroot directories (comma-separated strings supported).
 
 .EXAMPLE
-    .\Invoke-NemesIISAcquire.ps1 -SinceDate 2026-12-08T00:00:00Z
+    .\Collect-EvidenceBundle.ps1 -SinceDate 2026-12-08T00:00:00Z
 
 .EXAMPLE
-    .\Invoke-NemesIISAcquire.ps1 -SinceDate 2026-12-04 -IncludeSecurityLog -MaxZipSizeMB 150
+    .\Collect-EvidenceBundle.ps1 -SinceDate 2026-12-04 -IncludeSecurityLog -MaxZipSizeMB 150
 #>
 [CmdletBinding()]
 param(
@@ -756,56 +756,40 @@ Write-Output "StagingDir: $stagingDir"
 # ---------------------------------------------------------------------------
 $triageTxtPath  = Join-Path $stagingDir 'triage\TriageSummary.txt'
 $triageJsonPath = Join-Path $stagingDir 'triage\TriageSummary.json'
-$colocatedTriage = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'Invoke-NemesIISTriage.ps1' } else { '' }
+$colocatedTriage = if ($PSScriptRoot) { Join-Path (Split-Path -Parent $PSScriptRoot) 'Run-AllTriageChecks.ps1' } else { '' }
 $triageOverallVerdict = 'Unknown'
 $w3wpRunning = ($null -ne (Get-Process -Name 'w3wp' -ErrorAction SilentlyContinue))
 
 if (-not [string]::IsNullOrWhiteSpace($colocatedTriage) -and (Test-Path -LiteralPath $colocatedTriage -ErrorAction SilentlyContinue)) {
     try {
         $triageArgs = @{
-            SinceDate   = $sinceUtc.ToString('o')
-            JsonOutPath = $triageJsonPath
+            SinceDate = $sinceUtc.ToString('o')
+            OutDir    = (Join-Path $stagingDir 'triage')
         }
         if ($extraWebRootsList.Count -gt 0) { $triageArgs['AdditionalWebRoots'] = $extraWebRootsList }
         if ($extraLogDirsList.Count -gt 0) { $triageArgs['AdditionalLogDirs'] = $extraLogDirsList }
-        if ($iisLogOverList.Count -gt 0) { $triageArgs['OverrideIisLogDirs'] = $iisLogOverList }
-        if (-not [string]::IsNullOrWhiteSpace($OverrideHttpErrDir)) { $triageArgs['OverrideHttpErrDir'] = $OverrideHttpErrDir }
-        if ($tempAspOverList.Count -gt 0) { $triageArgs['OverrideTempAspNetDirs'] = $tempAspOverList }
-        if ($tempOverList.Count -gt 0) { $triageArgs['OverrideTempDirs'] = $tempOverList }
-        if ($webOverList.Count -gt 0) { $triageArgs['OverrideWebRoots'] = $webOverList }
-        if (-not [string]::IsNullOrWhiteSpace($OverrideApplicationHostConfig)) { $triageArgs['OverrideApplicationHostConfig'] = $OverrideApplicationHostConfig }
-        if ($SkipEventLogs) { $triageArgs['SkipEventLogs'] = $true }
 
         $triageOutput = & $colocatedTriage @triageArgs
         $triageLines = @($triageOutput | ForEach-Object { [string]$_ })
         [System.IO.File]::WriteAllLines($triageTxtPath, $triageLines, (New-Object System.Text.UTF8Encoding($false)))
         $hasCompromiseIndicator = $false
-        if (Test-Path -LiteralPath $triageJsonPath -ErrorAction SilentlyContinue) {
-            $tj = (Get-Content -LiteralPath $triageJsonPath -Raw -ErrorAction SilentlyContinue) | ConvertFrom-Json -ErrorAction SilentlyContinue
-            if ($null -ne $tj -and $tj.OverallVerdict) { $triageOverallVerdict = [string]$tj.OverallVerdict }
-            # Only trigger the live w3wp.exe memory-dump banner when actual compromise checks (02..08), not Check 01 patch status alone, are Probable/Positive
-            if ($null -ne $tj -and $null -ne $tj.Checks) {
-                foreach ($chk in @($tj.Checks)) {
-                    if ($chk.CheckId -notmatch '^01-' -and $chk.Status -in @('Probable', 'Positive')) {
-                        $hasCompromiseIndicator = $true
-                        break
-                    }
-                }
-            }
+        foreach ($tl in $triageLines) {
+            if ($tl -match '^OverallVerdict\s*:\s*(Positive|Probable|Clear)') { $triageOverallVerdict = $Matches[1] }
+            if ($tl -match '^\[(Positive|Probable)\]\s+(?!01-)') { $hasCompromiseIndicator = $true }
         }
         Add-StatusRecord -Category 'Triage' -Target $colocatedTriage -Status 'Completed' -Count 1 -Detail "OverallVerdict=$triageOverallVerdict"
     } catch {
         Add-ErrorRecord -Category 'Triage' -Target $colocatedTriage -ErrorMessage $_.Exception.Message
     }
 } else {
-    # Single-file RTR/LR fallback: emit self-contained host metadata summary when Invoke-NemesIISTriage.ps1 is not colocated
+    # Single-file RTR/LR fallback: emit self-contained host metadata summary when Run-AllTriageChecks.ps1 is not colocated
     $fallbackObj = [PSCustomObject]@{
         Hostname    = $env:COMPUTERNAME
         RunUtc      = (Get-Date).ToUniversalTime().ToString('o')
         SinceUtc    = $sinceUtc.ToString('o')
         OSVersion   = [Environment]::OSVersion.VersionString
         W3wpRunning = $w3wpRunning
-        Note        = 'Standalone single-file acquisition summary (Invoke-NemesIISTriage.ps1 not colocated).'
+        Note        = 'Standalone single-file acquisition summary (Run-AllTriageChecks.ps1 not colocated).'
     }
     $txtLines = @(
         "NemesIIS Standalone Acquisition Summary",
@@ -1185,7 +1169,7 @@ foreach ($stdWr in @((Join-Path $env:SystemDrive 'inetpub\'), (Join-Path $env:Sy
 
 # Match both explicit VB CodeDOM breakout keywords and quote-line-separator obfuscation payloads
 $breakoutKeywordsRegex = '(?i)(#ExternalSource|Shared\s+Sub\s+New|HttpContext\.Current|#If\s+P=0|#Const\s+P=1|#EndIf|WinSxS|aspnet_webadmin|WScript\.Shell|Process\.Start)'
-$breakoutQuoteLineRegex = '(?:"|&quot;|“|”|＂)\s*(?:,|，)\s*[-+]?\d+[^\r\n]*\)\s*(?:\u2028|\u2029|\u0085|\u2CD8|&#x[0-9A-Fa-f]+;|&#\d+;)'
+$breakoutQuoteLineRegex = '(?:"|&quot;|\u201C|\u201D|\uFF02)\s*(?:,|\uFF0C)\s*[-+]?\d+[^\r\n]*\)\s*(?:\u2028|\u2029|\u0085|\u2CD8|&#x[0-9A-Fa-f]+;|&#\d+;)'
 
 $compiledInventory = New-Object 'System.Collections.Generic.List[object]'
 $flaggedArtifacts = New-Object 'System.Collections.Generic.List[string]'

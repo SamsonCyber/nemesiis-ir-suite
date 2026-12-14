@@ -28,7 +28,7 @@
 //            on sites lacking default.aspx, (3) IsCustomTempDirectory == true (allowlist
 //            any host legitimately configured with <compilation tempDirectory="...">),
 //            and (4) .compiled files whose virtualPath contains VB CodeDOM breakouts
-//            (inspected by Invoke-NemesIISTriage.ps1 Check 06). Never classify
+//            (inspected by scripts/triage/Check-CompiledAspNet.ps1). Never classify
 //            App_Web_*.dll by imphash (Elastic proved benign and malicious share imphashes).
 // ----------------------------------------------------------------------------
 let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts

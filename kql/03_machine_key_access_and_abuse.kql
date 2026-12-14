@@ -15,7 +15,7 @@
 //       DeviceEvents (AmsiScriptContent for reflective memory extraction).
 //     - Registry/Config queries here detect TAMPERING or unauthorized writes.
 //     - SACL-based read auditing (Windows Security EID 4663 / 4657) is
-//       covered locally by powershell/Invoke-NemesIISTriage.ps1 (Check 02).
+//       covered locally by scripts/triage/Check-EventLogs.ps1.
 //   Never project raw ProcessCommandLine when it could expose plaintext
 //   validationKey/decryptionKey values; omit or summarize indicator keywords.
 // ============================================================================

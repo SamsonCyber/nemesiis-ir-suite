@@ -53,18 +53,18 @@ let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
 
 ## 3. Defender XDR vs. Sentinel / PowerShell Telemetry Boundary
 
-Certain high-value IIS and `.NET` forensic signals from the 30 reference links plus Wave 1/2 live hunt sources do **not** exist natively in Microsoft Defender XDR `Device*` tables and are intentionally handled by `powershell/Invoke-NemesIISTriage.ps1` and `powershell/Invoke-NemesIISAcquire.ps1` instead:
+Certain high-value IIS and `.NET` forensic signals from the 30 reference links plus Wave 1/2 live hunt sources do **not** exist natively in Microsoft Defender XDR `Device*` tables and are intentionally handled by the standalone scripts in `scripts/triage/` and `scripts/acquire/` instead:
 
 1. **IIS W3C Logs & `HTTPERR` Logs (Links 11, 12, 20, 23, 24, 25, 29):**
    - Defender XDR does not ingest Sentinel IIS W3C log tables or `C:\Windows\System32\LogFiles\HTTPERR\*.log`.
-   - URI traversal (`/WinSxS/.../default.aspx`, `/.../`, `/(X(`, `/..?\..\`, `%2e%2e`, `%E2%80%9D,1)%E2%80%A8`, IIS2Bleed `404` `WEB~1.CON` -> `206`, and `HTTPERR` `400` `%u` probes) are parsed locally by `Invoke-NemesIISTriage.ps1` (`03-IISAndHttpErrLogs`) and exported by `Invoke-NemesIISAcquire.ps1`.
+   - URI traversal (`/WinSxS/.../default.aspx`, `/.../`, `/(X(`, `/..?\..\`, `%2e%2e`, `%E2%80%9D,1)%E2%80%A8`, IIS2Bleed `404` `WEB~1.CON` -> `206`, and `HTTPERR` `400` `%u` probes) are parsed locally by `scripts/triage/Check-IISLogs.ps1` and exported by `scripts/acquire/Export-IISAndHttpErrLogs.ps1`.
 2. **SACL Read Auditing (Windows Security EID `4663`) (Links 2, 15, SigmaHQ PR #6750):**
    - `DeviceRegistryEvents` and `DeviceFileEvents` in Defender XDR record **modifications, creations, deletions, and renames only** (never file or registry read-only opens).
-   - Consequently, `03_machine_key_access_and_abuse.kql` detects machine-key **theft** via `DeviceProcessEvents` CLI harvesting (`findstr`/`reg`/`appcmd`/`aspnet_regiis`/`powershell`), `DeviceEvents` (`AmsiScriptContent`/`AmsiScriptDetection`/`ScriptContent` reflection), and `DeviceImageLoadEvents` (`m15.dll`), and detects config/registry **tampering** via `DeviceRegistryEvents`/`DeviceFileEvents`. Local EID `4663` SACL checks (if enabled) are handled in `Invoke-NemesIISTriage.ps1` (`02-EventLogs`).
+   - Consequently, `03_machine_key_access_and_abuse.kql` detects machine-key **theft** via `DeviceProcessEvents` CLI harvesting (`findstr`/`reg`/`appcmd`/`aspnet_regiis`/`powershell`), `DeviceEvents` (`AmsiScriptContent`/`AmsiScriptDetection`/`ScriptContent` reflection), and `DeviceImageLoadEvents` (`m15.dll`), and detects config/registry **tampering** via `DeviceRegistryEvents`/`DeviceFileEvents`. Local EID `4663` SACL checks (if enabled) are handled in `scripts/triage/Check-EventLogs.ps1`.
 3. **ASP.NET ViewState EID `1316`/`4009`, `1309`/`3005`, and WAS `5011` (Links 11, 29):**
-   - Windows `Application` and `System` EventLog channels are not natively in Defender XDR `Device*` tables (those live in Sentinel/Log Analytics schemas). Query `1.5` checks MDE `DeviceEvents` crash/fault telemetry heuristically, while `Invoke-NemesIISTriage.ps1` (`02-EventLogs`) parses Windows `Application` (`1316`, `1309`, `1315`) and `System` (`5011`, `5002`, `5009`) logs directly.
+   - Windows `Application` and `System` EventLog channels are not natively in Defender XDR `Device*` tables (those live in Sentinel/Log Analytics schemas). Query `1.5` checks MDE `DeviceEvents` crash/fault telemetry heuristically, while `scripts/triage/Check-EventLogs.ps1` parses Windows `Application` (`1316`, `1309`, `1315`) and `System` (`5011`, `5002`, `5009`) logs directly.
 4. **`.compiled` XML Payload Inspection (Links 11, 16):**
-   - `02_aspnet_temp_and_drop_directories.kql` (Query `2.1`) surfaces `Temporary ASP.NET Files` creation/modification telemetry; inspecting the actual `.compiled` XML `virtualPath` for VB CodeDOM breakout strings is performed locally by `Invoke-NemesIISTriage.ps1` (`06-TempAspNetFiles`).
+   - `02_aspnet_temp_and_drop_directories.kql` (Query `2.1`) surfaces `Temporary ASP.NET Files` creation/modification telemetry; inspecting the actual `.compiled` XML `virtualPath` for VB CodeDOM breakout strings is performed locally by `scripts/triage/Check-CompiledAspNet.ps1` and exported by `scripts/acquire/Export-AspNetConfigsAndCompiled.ps1`.
 
 ---
 
