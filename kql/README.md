@@ -11,12 +11,15 @@ Production KQL library for hunting and detecting exploitation, `.NET` machine ke
 
 | File | Queries | `CustomDetection-Ready` | `Hunting-Only` | Primary MDE Tables |
 |---|---:|---:|---:|---|
+| `00_quick_simple_hunts.kql` | 16 | 13 (0.1 - 0.3, 0.7 - 0.16) | 3 (0.4 - 0.6) | **Start Here (Zero `let`, Zero Joins):** `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `AlertInfo`, `DeviceTvmSoftwareVulnerabilities` |
 | `01_iis_exploitation_and_w3wp_spawns.kql` | 7 | 2 (1.2, 1.4) | 5 (1.1, 1.3, 1.5 - 1.7) | `DeviceTvmSoftwareVulnerabilities`, `DeviceInfo`, `AlertInfo`, `AlertEvidence`, `DeviceEvents`, `DeviceImageLoadEvents`, `DeviceProcessEvents`, `DeviceNetworkEvents` |
 | `02_aspnet_temp_and_drop_directories.kql` | 4 | 4 (2.1 - 2.4) | 0 | `DeviceFileEvents` |
 | `03_machine_key_access_and_abuse.kql` | 7 | 6 (3.2 - 3.7) | 1 (3.1) | `DeviceProcessEvents`, `DeviceRegistryEvents`, `DeviceFileEvents`, `DeviceImageLoadEvents`, `DeviceEvents`, `DeviceInfo`, `DeviceTvmSoftwareVulnerabilities` |
 | `04_post_exploitation_and_persistence.kql` | 9 | 9 (4.1 - 4.9) | 0 | `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, `DeviceEvents` |
 | `05_ioc_hunting_hashes_ips_filenames.kql` | 4 | 3 (5.2 - 5.4) | 1 (5.1) | `DeviceFileEvents`, `DeviceProcessEvents`, `DeviceImageLoadEvents`, `DeviceNetworkEvents` |
-| **Total** | **31** | **24** | **7** | **Strictly MDE XDR Advanced Hunting Schema** |
+| **Total** | **47** | **37** | **10** | **Strictly MDE XDR Advanced Hunting Schema** |
+
+> **Recommended progression:** Start with **`00_quick_simple_hunts.kql`** (Levels 1-3: zero `let` variables, zero joins, guaranteed fast copy-paste hunts for `w3wp.exe` spawns, `vbc.exe`, `.compiled` writes, outbound connections, and known filenames), then move to `01` through `05` for multi-table correlation, 3-level process lineage, and full 192-hash / 166-IP / 52-domain IoC sweeps.
 
 ---
 
@@ -36,10 +39,10 @@ DeviceEvents
 ```
 
 ### `CustomDetection-Ready` vs `Hunting-Only`
-- **`CustomDetection-Ready` (24 queries):** Single-table queries with zero joins, unions, or `externaldata`, projecting `Timestamp`, `DeviceId`, and `ReportId`.
+- **`CustomDetection-Ready` (37 queries):** Single-table queries with zero joins, unions, or `externaldata`, projecting `Timestamp`, `DeviceId`, and `ReportId`.
   - **Converting to Continuous (NRT) Custom Detections:** In the Microsoft Defender portal (`Create detection rule`), remove comment lines (`// ...`), remove `| order by Timestamp desc` (unsupported in Continuous NRT single-row evaluation), replace or remove the `let StartTime = ...; | where Timestamp >= StartTime` filter (Microsoft Defender Custom Detections manage lookback windows automatically based on rule frequency), and for Query `5.3` inline `DomainPattern` as a string literal rather than a `let` variable inside `matches regex`.
   - **Tuning note:** Query `2.1` (`Temporary ASP.NET Files`), Query `5.3` (`HistoricalScannerIP` branch / HTTP-only path-bearing URLs where HTTPS SNI `RemoteUrl` omits paths), and Query `4.9` (Exchange admin tools) should be scoped before enabling automated device isolation.
-- **`Hunting-Only` (7 queries):** Multi-table joins (`1.1`, `1.3`, `3.1`), `union` hunts (`1.7`, `5.1`), or heuristic per-device aggregations (`1.5`, `1.6`) intended for interactive Advanced Hunting and incident scoping.
+- **`Hunting-Only` (10 queries):** Fleet summaries/inventory/alerts (`0.4`-`0.6`), multi-table joins (`1.1`, `1.3`, `3.1`), `union` hunts (`1.7`, `5.1`), or heuristic per-device aggregations (`1.5`, `1.6`) intended for interactive Advanced Hunting and incident scoping.
 
 ### Time Window Parameterization (`StartTime`) & Operator Hygiene
 Every query defines:

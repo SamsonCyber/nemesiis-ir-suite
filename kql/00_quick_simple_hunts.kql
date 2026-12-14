@@ -1,0 +1,318 @@
+// ============================================================================
+// NemesIIS IR Suite - Simplified Defender XDR Advanced Hunting Quick Sheet
+// File: 00_quick_simple_hunts.kql
+// Purpose: Broad, rock-solid Microsoft Defender XDR Advanced Hunting queries
+//          ordered from Level 1 (dead-simple 4-line triage) to Level 3
+//          (broader multi-indicator sweeps).
+//
+// Design guarantees:
+//   - ZERO `let` statements (copy-paste any single query block and hit Run)
+//   - ZERO `join` or `union` clauses (fast, zero schema/key join errors)
+//   - 100% native Microsoft Defender XDR Advanced Hunting tables and columns
+//     (zero Sentinel-only tables such as W3CIISLog or SecurityEvent)
+//   - Scoped to 2026-12-08 onward (swap datetime(2026-12-08) to ago(14d) anytime)
+//
+// For deep correlated hunts, 3-level process lineage, and full 192-hash /
+// 166-IP IoC lists, move on to files 01 through 05 in this folder.
+// ============================================================================
+
+
+// ============================================================================
+// LEVEL 1: INSTANT TRIAGE (Dead-Simple, Broad, 4-8 Lines Each)
+// Start here when you want quick visibility with zero friction.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// Query 0.1 [Level 1]: All child processes spawned by w3wp.exe (broadest hunt)
+// What it catches: Every single process launched by an IIS worker pool since Dec 8.
+// What to look for: Anything besides normal csc.exe/cvtres.exe/conhost.exe --
+//                   especially vbc.exe, cmd.exe, powershell.exe, whoami.exe,
+//                   curl.exe, certutil.exe, mshta.exe, or binaries in Temp/Public.
+// ----------------------------------------------------------------------------
+DeviceProcessEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName =~ "w3wp.exe"
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, FolderPath, InitiatingProcessCommandLine, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.2 [Level 1]: w3wp.exe spawning vbc.exe (signature NemesIIS compilation)
+// What it catches: Classic ASP.NET VB CodeDOM compiler launches from IIS.
+// Why it matters: CVE-2026-142748 forces VBCodeGenerator to compile a WinSxS
+//                 default.aspx via vbc.exe. On modern C# IIS servers, vbc.exe
+//                 under w3wp.exe is rare and high-signal.
+// ----------------------------------------------------------------------------
+DeviceProcessEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName =~ "w3wp.exe"
+| where FileName =~ "vbc.exe"
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessCommandLine, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.3 [Level 1]: w3wp.exe spawning shells, LOLBins, or recon commands
+// What it catches: Direct webshell or NemesIIS Stage-1 command execution from IIS.
+// What to look for: Command lines with whoami, set /a math canaries, > C:\Windows\Temp\o_*,
+//                   encoded PowerShell, curl/certutil downloads, or findstr on web.config.
+// ----------------------------------------------------------------------------
+DeviceProcessEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName =~ "w3wp.exe"
+| where FileName in~ (
+    "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe",
+    "mshta.exe", "msbuild.exe", "rundll32.exe", "regsvr32.exe", "certutil.exe",
+    "bitsadmin.exe", "curl.exe", "tar.exe", "whoami.exe", "nltest.exe",
+    "net.exe", "net1.exe", "ipconfig.exe", "systeminfo.exe", "tasklist.exe",
+    "reg.exe", "findstr.exe", "schtasks.exe", "sc.exe"
+)
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, FolderPath, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.4 [Level 1]: Quick summary count of w3wp.exe child processes by host
+// What it catches: Noisy vs anomalous IIS servers at a glance across your fleet.
+// How to read it: Hosts showing cmd.exe, powershell.exe, vbc.exe, or unusual
+//                 executables jump out immediately without reading thousands of rows.
+// ----------------------------------------------------------------------------
+DeviceProcessEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName =~ "w3wp.exe"
+| summarize SpawnCount = count(), FirstSeen = min(Timestamp), LastSeen = max(Timestamp), SampleCmds = make_set(ProcessCommandLine, 5) by DeviceName, FileName
+| order by SpawnCount desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.5 [Level 1]: Unpatched hosts exposed to NemesIIS / Desync / IIS2Bleed
+// What it catches: Microsoft Defender Vulnerability Management (TVM) CVE inventory.
+// Note: Shows missing patches only, not active compromise.
+// ----------------------------------------------------------------------------
+DeviceTvmSoftwareVulnerabilities
+| where CveId in~ ("CVE-2026-142748", "CVE-2026-105519", "CVE-2026-145705")
+| project DeviceName, CveId, VulnerabilitySeverityLevel, SoftwareVendor, SoftwareName, SoftwareVersion, RecommendedSecurityUpdate, DeviceId
+| order by DeviceName asc, CveId asc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.6 [Level 1]: Defender alerts referencing IIS, ASP.NET, or web shells
+// What it catches: Existing MDE and Defender for Cloud alerts tied to IIS attacks.
+// ----------------------------------------------------------------------------
+AlertInfo
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where Title contains "IIS"
+    or Title contains "ASP.NET"
+    or Title contains "web shell"
+    or Title contains "webshell"
+    or Title contains "w3wp"
+    or Title contains "NemesIIS"
+| project Timestamp, AlertId, Title, Severity, Category, ServiceSource, AttackTechniques
+| order by Timestamp desc
+
+
+// ============================================================================
+// LEVEL 2: BROAD INDICATOR HUNTS (Still Zero `let`, Zero Joins, Single Table)
+// Use these to inspect files, outbound traffic, DLL loads, and MachineKey signs.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// Query 0.7 [Level 2]: New .compiled and App_Web_*.dll files in Temporary ASP.NET Files
+// What it catches: All ASP.NET dynamic compilation artifacts created/modified since Dec 8.
+// Note: Normal ASP.NET apps also create these on startup or deploy; look for
+//       sudden Dec 8+ bursts on servers that had no planned code deployment,
+//       or pair with scripts/triage/Check-CompiledAspNet.ps1 to read the XML.
+// ----------------------------------------------------------------------------
+DeviceFileEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where FolderPath contains "Temporary ASP.NET Files"
+| where ActionType in ("FileCreated", "FileModified", "FileRenamed")
+| where FileName endswith ".compiled" or FileName startswith "App_Web_" or FileName endswith ".vb"
+| project Timestamp, DeviceName, ActionType, FileName, FolderPath, SHA256, InitiatingProcessFileName, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.8 [Level 2]: Outbound network connections from IIS or .NET compilers
+// What it catches: C2 callbacks, reverse shells, payload staging, or cloud IMDS
+//                  probes directly from w3wp.exe, vbc.exe, csc.exe, or MSBuild.exe.
+// Tuning tip: Add `| where RemoteIPType == "Public"` if internal SQL/AD traffic is noisy.
+// ----------------------------------------------------------------------------
+DeviceNetworkEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName in~ ("w3wp.exe", "vbc.exe", "csc.exe", "msbuild.exe")
+| where ActionType in ("ConnectionSuccess", "ConnectionAttempt")
+| where RemoteIP !in ("127.0.0.1", "::1", "0.0.0.0")
+| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessCommandLine, RemoteIP, RemoteIPType, RemotePort, RemoteUrl, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.9 [Level 2]: Public outbound connections or Cloud IMDS (169.254.169.254) from w3wp.exe
+// What it catches: Internet-bound C2/exfil or AWS/Azure/GCP metadata credential
+//                  theft initiated by an IIS worker process.
+// ----------------------------------------------------------------------------
+DeviceNetworkEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName =~ "w3wp.exe"
+| where ActionType in ("ConnectionSuccess", "ConnectionAttempt")
+| where RemoteIPType == "Public" or RemoteIP == "169.254.169.254"
+| project Timestamp, DeviceName, RemoteIP, RemotePort, RemoteUrl, InitiatingProcessCommandLine, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.10 [Level 2]: Executable, script, or webshell drops in Temp / Public / ProgramData / inetpub
+// What it catches: Stage-1/Stage-2 binaries, scripts, webshells, or credential
+//                  dumps written by IIS or dropped into common staging folders.
+// ----------------------------------------------------------------------------
+DeviceFileEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where ActionType in ("FileCreated", "FileModified", "FileRenamed")
+| where FolderPath contains "\\Windows\\Temp"
+    or FolderPath contains "\\Windows\\SystemTemp"
+    or FolderPath contains "\\Users\\Public"
+    or FolderPath contains "\\ProgramData\\"
+    or FolderPath contains "\\inetpub\\"
+| where FileName endswith ".exe"
+    or FileName endswith ".dll"
+    or FileName endswith ".ps1"
+    or FileName endswith ".bat"
+    or FileName endswith ".hta"
+    or FileName endswith ".aspx"
+    or FileName endswith ".ashx"
+    or FileName endswith ".asmx"
+    or FileName endswith ".dmp"
+    or FileName endswith ".hiv"
+| where InitiatingProcessFileName in~ ("w3wp.exe", "vbc.exe", "csc.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "msbuild.exe", "curl.exe", "certutil.exe")
+| project Timestamp, DeviceName, ActionType, FileName, FolderPath, SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.11 [Level 2]: Command-line hunting for ASP.NET MachineKey harvesting
+// What it catches: Any process trying to read or search for machineKey,
+//                  validationKey, decryptionKey, AutoGenKeys, or web.config.
+// ----------------------------------------------------------------------------
+DeviceProcessEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where ProcessCommandLine contains "machineKey"
+    or ProcessCommandLine contains "validationKey"
+    or ProcessCommandLine contains "decryptionKey"
+    or ProcessCommandLine contains "AutoGenKeys"
+    or ProcessCommandLine contains "AutoGenKeyV4"
+    or ProcessCommandLine contains "ValidationKeyInternal"
+    or ProcessCommandLine contains "DecryptionKeyInternal"
+    or ProcessCommandLine contains "s_autogenKeys"
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessParentFileName, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.12 [Level 2]: Suspicious DLL loads inside w3wp.exe (Temp / Public / ProgramData)
+// What it catches: In-memory/staged DLLs (such as m15.dll, yk_aio.dll, FileEncryptor20.dll,
+//                  or unsigned drops) loaded directly into IIS worker processes.
+// ----------------------------------------------------------------------------
+DeviceImageLoadEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName =~ "w3wp.exe"
+| where FolderPath contains "\\Temp\\"
+    or FolderPath contains "\\SystemTemp\\"
+    or FolderPath contains "\\Users\\Public\\"
+    or FolderPath contains "\\ProgramData\\"
+    or FileName in~ ("m15.dll", "yk_aio.dll", "FileEncryptor20.dll", "Online.dll", "UD8.dll", "e4241.dll", "ayalwt.dll", "kjdaajlxp.dll", "axfyti.dll")
+| project Timestamp, DeviceName, FileName, FolderPath, SHA256, InitiatingProcessCommandLine, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ============================================================================
+// LEVEL 3: BROAD MULTI-INDICATOR SWEEPS (Still Zero `let`, Zero Joins)
+// Higher-signal sweeps combining known NemesIIS artifacts, persistence, and AV.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// Query 0.13 [Level 3]: Known NemesIIS drop filenames, webshells & markers
+// What it catches: High-confidence filenames observed across Dec 8+ campaigns
+//                  (Huntress, Elastic, Blackfish, Microsoft, r3nzsec, Wave 1/2).
+// ----------------------------------------------------------------------------
+DeviceFileEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where FileName in~ (
+    "gp.exe", "GodPotato-NET4.exe", "nms_stage.exe", "iisexpress_worker.exe",
+    "cs_sync.exe", "cs.out", "zcj_sam.hiv", "zcj_sys.hiv", "lsass.dmp",
+    "winhost.exe", "netsrv.exe", "netsvc.exe", "whsvc.bat", "FinalNimAgent.exe",
+    "PhotoFrame.scr", "Chrome-111.exe", "Chrome-2.exe", "AGHelper_x64.exe",
+    "nw2.exe", "4e.exe", "TiWorkerrdy9.exe", "WmiPrvSErdy9.exe", "sync_status.exe",
+    "Wolf.aspx", "defauIt.aspx", "vnrr0x.aspx", "default_jsbg.ashx",
+    "m15.dll", "yk_aio.dll", "FileEncryptor20.dll", "poc_nemesiis_rce.txt"
+)
+    or FileName startswith "NEMFLAG_"
+    or FileName startswith "DeviceHealth_marker_"
+    or FileName startswith "c2py_watch_"
+    or FileName matches regex @"(?i)^(o_[a-z0-9]{6}|nmx_[0-9a-f]{8}|nem_[0-9a-f]{8})\.txt$"
+    or FileName matches regex @"(?i)^_vti_[0-9a-f]{6}\.aspx$"
+| project Timestamp, DeviceName, ActionType, FileName, FolderPath, SHA256, InitiatingProcessFileName, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.14 [Level 3]: Defender Antivirus detections for NemesIIS / IISMemLeak / Potato
+// What it catches: Raw Defender AV engine detections even if auto-remediated or
+//                  in audit mode (useful when AlertInfo did not escalate an incident).
+// ----------------------------------------------------------------------------
+DeviceEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where ActionType == "AntivirusDetection"
+| where AdditionalFields contains "Nemes"
+    or AdditionalFields contains "IISMemLeak"
+    or AdditionalFields contains "IIS2Bleed"
+    or AdditionalFields contains "GodPotato"
+    or AdditionalFields contains "PrintSpoofer"
+    or AdditionalFields contains "WebShell"
+    or AdditionalFields contains "Mallox"
+    or FolderPath contains "Temporary ASP.NET Files"
+    or FolderPath contains "\\inetpub\\"
+| project Timestamp, DeviceName, FileName, FolderPath, SHA256, AdditionalFields, InitiatingProcessFileName, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.15 [Level 3]: Post-exploitation persistence, Defender tampering & Exchange abuse
+// What it catches: Follow-on attacker actions observed after IIS RCE (scheduled
+//                  tasks, new services/users, Defender exclusions, shadow copy
+//                  deletion, Exchange auth cert export / transport agent install).
+// Note: Broad query; filter out known IT automation accounts if noisy.
+// ----------------------------------------------------------------------------
+DeviceProcessEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where InitiatingProcessFileName in~ ("w3wp.exe", "vbc.exe", "csc.exe", "cmd.exe", "powershell.exe", "pwsh.exe")
+| where ProcessCommandLine contains "Add-MpPreference"
+    or ProcessCommandLine contains "ExclusionPath"
+    or ProcessCommandLine contains "vssadmin"
+    or ProcessCommandLine contains "Export-ExchangeCertificate"
+    or ProcessCommandLine contains "Install-TransportAgent"
+    or ProcessCommandLine contains "Get-AuthConfig"
+    or ProcessCommandLine contains "nmsadm"
+    or ProcessCommandLine contains "svc_iis"
+    or (FileName in~ ("net.exe", "net1.exe") and ProcessCommandLine contains "/add")
+    or (FileName =~ "sc.exe" and ProcessCommandLine contains "create")
+    or (FileName =~ "schtasks.exe" and ProcessCommandLine contains "/create")
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessParentFileName, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.16 [Level 3]: Registry writes to AutoGenKeys, ViewStateMac, or Defender Exclusions
+// What it catches: Tampering with ASP.NET MachineKey registry keys, disabling
+//                  ViewState MAC validation, or adding Defender path exclusions.
+// ----------------------------------------------------------------------------
+DeviceRegistryEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where ActionType in ("RegistryValueSet", "RegistryKeyCreated")
+| where RegistryKey contains "AutoGenKeys"
+    or RegistryKey contains "Windows Defender\\Exclusions"
+    or RegistryValueName =~ "AspNetEnforceViewStateMac"
+    or RegistryValueName contains "UseLegacyPathHandling"
+    or RegistryValueName contains "DoNotSanitizeCodeDomPragmaFileName"
+| project Timestamp, DeviceName, ActionType, RegistryKey, RegistryValueName, RegistryValueData, InitiatingProcessFileName, InitiatingProcessCommandLine, DeviceId, ReportId
+| order by Timestamp desc

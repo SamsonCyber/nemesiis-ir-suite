@@ -98,8 +98,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\remediation\Ne
 
 ## Microsoft Defender XDR KQL Library (`kql/`)
 
-`31` pure Defender XDR Advanced Hunting queries (`24` Custom Detection-ready, `7` Hunting-only, `0` Sentinel-only tables), synced 1:1 with the PowerShell IoC catalogs (`192` SHA-256 hashes, `166` unique IPs, `52` boundary-anchored domains):
+`47` pure Defender XDR Advanced Hunting queries (`37` Custom Detection-ready, `10` Hunting-only, `0` Sentinel-only tables), arranged from dead-simple copy-paste triage to deep correlated hunts and full IoC sweeps (`192` SHA-256 hashes, `166` unique IPs, `52` boundary-anchored domains):
 
+- `kql/00_quick_simple_hunts.kql` - **Start here:** 16 simplified, broad Level 1-3 queries with **zero `let` statements and zero joins** (`w3wp.exe` spawns, `vbc.exe`, shells/LOLBins, `.compiled`/temp drops, outbound connections, MachineKey CLI, known drop filenames, AV detections).
 - `kql/01_iis_exploitation_and_w3wp_spawns.kql`
 - `kql/02_aspnet_temp_and_drop_directories.kql`
 - `kql/03_machine_key_access_and_abuse.kql`
