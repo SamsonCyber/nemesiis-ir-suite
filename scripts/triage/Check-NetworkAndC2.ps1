@@ -625,6 +625,20 @@ $script:MaliciousSha256Catalog = @{
     'f67a53d7c926f1f83ef65f4944a74750c8c57279676d3eeea806e8880ca49503' = 'deploy_v4_encoded.ps1 / XMRig-Miner [Cryptominer] (Divert Cloud)'
     '19cbb2c2f460fcf92bfcdea9c8a9c980fb6167335cbb537165858e0ce27c08f1' = 'deploy_v4_layer1.ps1 / XMRig-Miner [Cryptominer] (Divert Cloud)'
     'c158364dc702e4b93c61525cd41e0b79b2d85179e3e2d916eb65a95c364d3f0a' = 'deploy_v4_layer2.ps1 / XMRig-Miner [Cryptominer] (Divert Cloud)'
+    'd9f305c22d7e20373a1b8e92a21684a31118c01935349b9922b6a6abb9158653' = 'data.js / Potato-PrivEsc [Loader] (LevelBlue Link 32 / Huntress Link 2)'
+    '3ad0699cb0dfab2bc009ba51e549c9a842c4cefca570274cc91c8c43198b6b23' = 'default.aspx / NemesIIS-Webshell [Webshell] (ThruntingLabs Link 34)'
+    '9783cdd475c54ec21a035b5035c80329fa14be830c71c7c133de06ed98ad86d8' = 'zoom.exe / WinWatchdog-BYOVD [Sideloader] (InfoGuard Link 35)'
+    '838cb370182a70ef4e9d118224a400481eb12374643043ff0545a20704f5a078' = 'hcs.exe / DCOMPotato [Potato-PrivEsc] (LevelBlue Link 32)'
+    '0cfb895c23131d48dfa79fc7f08219785ce9d23cfcd05d7373cbfd7d5c1a6975' = 'app_web.dll / NemesIIS-ModuleBackdoor [IIS-Module-Backdoor] (LevelBlue Link 32)'
+    '772d781f5ece480ff0eaf3cfd4cda53e068c852a1e1be0f401519ab5b7c0d4b4' = 'phase2.ps1 / NemesIIS-PostEx [Loader] (LevelBlue Link 32)'
+    '67efd79e09dd699ffadb84627ed4441425167b6427e4aa9b31e4250ffde7812d' = 'sync.ps1 / NemesIIS-PostEx [Loader] (LevelBlue Link 32)'
+    '14fde1b09e02dc2855a4f8e94ca76ee12c3be73628dff02b49209759a4508813' = 'admin.png / Potato-PrivEsc [Loader] (LevelBlue Link 32)'
+    '001ba35a3184e2e7db516600abea476463b529232d1c5d8409210a0e59bc6c43' = 'gswin64c.exe / GhostScript-Exploit [Loader] (LevelBlue Link 32)'
+    'ae79487397b2ef5494845ffc7565ba6e7a2808a90870a4476df502dc2b607ee7' = 'gsdll64.dll / GhostScript-Exploit [Loader] (LevelBlue Link 32)'
+    'de2282e3aa44d3876c1c242c98428bfb8c6c99d2143712afb2104621a8de1728' = 'EdgeComponentStaging py / NemesIIS-PythonBackdoor [Backdoor] (LevelBlue Link 32)'
+    'e5eb1d4501f71542be0e3b44df69d5c71b3e605e9bcad5a19daa1a39615e749a' = 'agent.js / MinerMonitor [Cryptominer] (LevelBlue Link 32)'
+    'f405a2ba7d58055eb7ee0ae8f355d90df9fae52f358392f56efe317ec6569895' = 'miner-agent.zip / MinerMonitor [Loader] (LevelBlue Link 32)'
+    '9ec09a8c86c5a77e306abd1000bdfd3297e6b4efe54b7f24d21a0736da102d49' = 'nashorn-rs / Nashorn-ReverseShell [Backdoor] (LevelBlue Link 32)'
 }
 
 
@@ -783,7 +797,17 @@ $script:C2DomainPatterns = @(
     'files.catbox.moe/nj8ao4.ps1',
     'temp.sh/loVUy/sysx.txt',
     'tmpfiles.org/dl/1796873175.f5a36d93456cb897/wOAVIM9jldrX/f2.ps1',
-    'pastebin.com/raw/eEebS72f'
+    'pastebin.com/raw/eEebS72f',
+    'i.jiancai008.com/sys/iis.exe',
+    'i.zhzy999.net/sys/iis.exe',
+    'x.trustx.cc/sys/iis.exe',
+    'x.trustx.cc/iispost.php',
+    'i.jiancai008.com',
+    'i.zhzy999.net',
+    'x.trustx.cc',
+    'ftp.jiancai008.com',
+    'microsoftupdateonline.com',
+    'proxy2.plexmex1bcd.tech'
 )
 # Short domains checked with strict host boundaries ((^|\.)domain(:|/|$)) so e.g. user87.me never matches r87.me
 $script:C2BoundaryDomains = @(
@@ -804,7 +828,7 @@ $script:EtherHidingRpcDomains = @(
     'rpc.mevblocker.io'
 )
 
-# End of static IoC catalogs (264 SHA-256 hashes, 242 C2 IPs, 13 actor outbound IPs, 78 C2/staging/pool patterns + 4 EtherHiding RPC domains).
+# End of static IoC catalogs (276 SHA-256 hashes, 242 C2 IPs, 13 actor outbound IPs, 88 C2/staging/pool patterns + 4 EtherHiding RPC domains).
 
 function Invoke-Check04NetworkAndIoCs {
     <#

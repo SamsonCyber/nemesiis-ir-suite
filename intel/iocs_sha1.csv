@@ -62,3 +62,5 @@ af6d4b325ef935926ea383aaa89f1a3a72944138,NemesIIS-PostEx,FujimiHelper.exe,Payloa
 e6e5165df6924016e383341840698cc14d07d795,NemesIIS-CredStealer,extract64.exe,CredentialAccess,High,SophosLabs CSV
 20177aa4f5930aa93c274d507c14cb7eea3f68ed,NemesIIS-CredStealer,extract64.exe,CredentialAccess,High,SophosLabs CSV
 f1f6b8a4e02dda1a5e240aea3ef327a323c33bea,NemesIIS-CredStealer,dpapimig.exe,CredentialAccess,High,SophosLabs CSV
+dc7354f29d4c16dd1311f0fe6cca734d297c321b,NemesIIS-Autohunt,sihosts.exe,Worm,High,ESET (Link 31)
+9f958b7bc46e3f8cbf64a56523d261524f4f1d6e,NemesIIS-Autohunt,iis.exe,Worm-Downloader,High,ESET (Link 31)

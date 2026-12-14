@@ -17,7 +17,7 @@
 
 
 // ----------------------------------------------------------------------------
-// Query 5.1: Multi-Table SHA-256 Payload & Webshell Hunt (All 264 Verified Hashes)
+// Query 5.1: Multi-Table SHA-256 Payload & Webshell Hunt (All 278 Verified Hashes)
 // Classification: Hunting-Only (union across DeviceFileEvents, DeviceProcessEvents,
 //                 DeviceImageLoadEvents)
 // Source Links: Links 1, 2, 5, 11, 26, 30, #NemIIS Waves 1-3
@@ -297,7 +297,26 @@ let IocSha256 = dynamic([
     "5eb64279ba6f6f96e7466899f46eccc01b7256baf5c6d6f9ecddeed87774914e", // deploy_v3_layer2.ps1 (XMRig-Miner | Divert Cloud)
     "f67a53d7c926f1f83ef65f4944a74750c8c57279676d3eeea806e8880ca49503", // deploy_v4_encoded.ps1 (XMRig-Miner | Divert Cloud)
     "19cbb2c2f460fcf92bfcdea9c8a9c980fb6167335cbb537165858e0ce27c08f1", // deploy_v4_layer1.ps1 (XMRig-Miner | Divert Cloud)
-    "c158364dc702e4b93c61525cd41e0b79b2d85179e3e2d916eb65a95c364d3f0a" // deploy_v4_layer2.ps1 (XMRig-Miner | Divert Cloud)
+    "c158364dc702e4b93c61525cd41e0b79b2d85179e3e2d916eb65a95c364d3f0a", // deploy_v4_layer2.ps1 (XMRig-Miner | Divert Cloud)
+    "838cb370182a70ef4e9d118224a400481eb12374643043ff0545a20704f5a078", // hcs.exe (DCOMPotato | LevelBlue (Link 32))
+    "0cfb895c23131d48dfa79fc7f08219785ce9d23cfcd05d7373cbfd7d5c1a6975", // app_web.dll (NemesIIS-ModuleBackdoor | LevelBlue (Link 32))
+    "772d781f5ece480ff0eaf3cfd4cda53e068c852a1e1be0f401519ab5b7c0d4b4", // phase2.ps1 (NemesIIS-PostEx | LevelBlue (Link 32))
+    "67efd79e09dd699ffadb84627ed4441425167b6427e4aa9b31e4250ffde7812d", // sync.ps1 (NemesIIS-PostEx | LevelBlue (Link 32))
+    "14fde1b09e02dc2855a4f8e94ca76ee12c3be73628dff02b49209759a4508813", // admin.png (Potato-PrivEsc | LevelBlue (Link 32))
+    "d9f305c22d7e20373a1b8e92a21684a31118c01935349b9922b6a6abb9158653", // data.js (Potato-PrivEsc | LevelBlue (Link 32) / Huntress (Link 2))
+    "001ba35a3184e2e7db516600abea476463b529232d1c5d8409210a0e59bc6c43", // gswin64c.exe (GhostScript-Exploit | LevelBlue (Link 32))
+    "ae79487397b2ef5494845ffc7565ba6e7a2808a90870a4476df502dc2b607ee7", // gsdll64.dll (GhostScript-Exploit | LevelBlue (Link 32))
+    "de2282e3aa44d3876c1c242c98428bfb8c6c99d2143712afb2104621a8de1728", // EdgeComponentStaging .py (NemesIIS-PythonBackdoor | LevelBlue (Link 32))
+    "802d0178d4577b71094561bf590cb682c0fb4fcb8d5797e6ad4c2ade4f23edb9", // 1.ps1 (NemesIIS-PythonBackdoor | LevelBlue (Link 32))
+    "e5eb1d4501f71542be0e3b44df69d5c71b3e605e9bcad5a19daa1a39615e749a", // agent.js (MinerMonitor | LevelBlue (Link 32))
+    "f405a2ba7d58055eb7ee0ae8f355d90df9fae52f358392f56efe317ec6569895", // miner-agent.zip (MinerMonitor | LevelBlue (Link 32))
+    "8f88e784da8eb0a402c5f4ff9acd384803ed9b6de124f859ffb34863d486c1e4", // mm-install .ps1 (MinerMonitor | LevelBlue (Link 32))
+    "b67e9477a0abebe0d9eafdb295c6f085dd8f003f368c138e5529f9e3e728ec6a", // install-1.bat (MinerMonitor | LevelBlue (Link 32))
+    "9ec09a8c86c5a77e306abd1000bdfd3297e6b4efe54b7f24d21a0736da102d49",
+    "3ad0699cb0dfab2bc009ba51e549c9a842c4cefca570274cc91c8c43198b6b23",
+    "9783cdd475c54ec21a035b5035c80329fa14be830c71c7c133de06ed98ad86d8", // nashorn-rs (Nashorn-ReverseShell | LevelBlue (Link 32))
+    "3ad0699cb0dfab2bc009ba51e549c9a842c4cefca570274cc91c8c43198b6b23", // default.aspx webshell (ThruntingLabs (Link 34))
+    "9783cdd475c54ec21a035b5035c80329fa14be830c71c7c133de06ed98ad86d8", // zoom.exe sideload (InfoGuard (Link 35))
 ]);
 union
 (
@@ -331,7 +350,7 @@ union
 
 
 // ----------------------------------------------------------------------------
-// Query 5.2: Single-Table SHA-256 File IoC Detection (All 264 Hashes, NRT-Ready)
+// Query 5.2: Single-Table SHA-256 File IoC Detection (All 278 Hashes, NRT-Ready)
 // Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
 //                 for Continuous NRT remove comments, order by, and Timestamp filter)
 // Source Links: Links 1, 2, 5, 11, 26, 30, #NemIIS Waves 1-3
@@ -606,7 +625,22 @@ let IocSha256 = dynamic([
     "5eb64279ba6f6f96e7466899f46eccc01b7256baf5c6d6f9ecddeed87774914e",
     "f67a53d7c926f1f83ef65f4944a74750c8c57279676d3eeea806e8880ca49503",
     "19cbb2c2f460fcf92bfcdea9c8a9c980fb6167335cbb537165858e0ce27c08f1",
-    "c158364dc702e4b93c61525cd41e0b79b2d85179e3e2d916eb65a95c364d3f0a"
+    "c158364dc702e4b93c61525cd41e0b79b2d85179e3e2d916eb65a95c364d3f0a",
+    "838cb370182a70ef4e9d118224a400481eb12374643043ff0545a20704f5a078",
+    "0cfb895c23131d48dfa79fc7f08219785ce9d23cfcd05d7373cbfd7d5c1a6975",
+    "772d781f5ece480ff0eaf3cfd4cda53e068c852a1e1be0f401519ab5b7c0d4b4",
+    "67efd79e09dd699ffadb84627ed4441425167b6427e4aa9b31e4250ffde7812d",
+    "14fde1b09e02dc2855a4f8e94ca76ee12c3be73628dff02b49209759a4508813",
+    "d9f305c22d7e20373a1b8e92a21684a31118c01935349b9922b6a6abb9158653",
+    "001ba35a3184e2e7db516600abea476463b529232d1c5d8409210a0e59bc6c43",
+    "ae79487397b2ef5494845ffc7565ba6e7a2808a90870a4476df502dc2b607ee7",
+    "de2282e3aa44d3876c1c242c98428bfb8c6c99d2143712afb2104621a8de1728",
+    "802d0178d4577b71094561bf590cb682c0fb4fcb8d5797e6ad4c2ade4f23edb9",
+    "e5eb1d4501f71542be0e3b44df69d5c71b3e605e9bcad5a19daa1a39615e749a",
+    "f405a2ba7d58055eb7ee0ae8f355d90df9fae52f358392f56efe317ec6569895",
+    "8f88e784da8eb0a402c5f4ff9acd384803ed9b6de124f859ffb34863d486c1e4",
+    "b67e9477a0abebe0d9eafdb295c6f085dd8f003f368c138e5529f9e3e728ec6a",
+    "9ec09a8c86c5a77e306abd1000bdfd3297e6b4efe54b7f24d21a0736da102d49",
 ]);
 DeviceFileEvents
 | where Timestamp >= StartTime
@@ -657,6 +691,8 @@ let C2AndStagingIPs = dynamic([
     "38.102.85.181", "45.39.198.18", "45.86.68.64", "104.243.43.115",
     "132.243.175.158", "134.255.225.217", "149.56.17.168", "180.71.194.241",
     "38.242.137.130", "59.96.60.100", "172.105.169.125", "182.255.88.100",
+    "188.166.79.240", // GodPotato installer host (LevelBlue Link 32)
+    "45.77.21.127", // GhostScript C2 (LevelBlue Link 32)
     "177.231.251.14", "130.12.182.25", "186.240.199.73", "69.48.229.90",
     "144.208.127.163", "162.35.108.23", "2.57.122.129", "149.104.111.71",
     "149.104.111.81", "38.33.137.165", "38.33.137.163", "38.33.137.145",
@@ -793,7 +829,7 @@ let HistoricalScannerIPs = dynamic([
     "87.98.227.134", "89.117.1.18", "91.216.32.72", "92.113.115.73",
     "92.118.204.235", "92.51.2.85"
 ]);
-let DomainPattern = @"(?i)(^|://|\.)(kaquanhao\.oss-cn-hongkong\.aliyuncs\.com|c05\.45-39-198-18\.sslip\.io|td-pool-01\.f1push-eino\.workers\.dev|pub-9156483da38d45109355f96a7ae12cc1\.r2\.dev|localaiphotoshop\.com|near-copper-alligator\.myfilebase\.com|xmr-eu1\.nanopool\.org|moneroocean\.stream|179\.43\.175\.22\.nip\.io|888317\.xyz|docushare\.b-cdn\.net|filebin\.net/nemesiis2026|un\.info\.np/users/app_protected_files|neme\.excellentboy\.xyz|123872\.xyz|relay\.coral-86\.eu\.org|plexmex1bcd\.tech|gitlabresource\.com|i\.vietnam852\.com|ftp\.vietnam852\.com|ssl\.aaaaaaaa\.cyou|recorde\.nameresolve\.online|hxbdoor\.one|downlsrv\.com|geo\.plainupdate\.com|ultimatesoft\.net|2oc\.contentkeeper\.io|r87\.me|greedycat\.oss-cn-hongkong\.aliyuncs\.com|xchat-cdn\.oss-accelerate\.aliyuncs\.com|nemesis-relay\.infraestrutura-dab\.workers\.dev|nemesis-relay\.coral-86-2\.workers\.dev|wispy-glade-2b61\.leovo9304\.workers\.dev|pub-9f713b44098e49fc88246a955a24dd58\.r2\.dev|webcast-lou-operating-fellowship\.trycloudflare\.com|exoticamart\.oss-ap-southeast-1\.aliyuncs\.com|twsssssssssss-1380831935\.cos\.ap-singapore\.myqcloud\.com|alphaprod\.s3\.amazonaws\.com/AWS/100__destined_for_your_love_936022961|9a84bfeab8f425\.app\.lhr\.life|ab5fa5cf6b3037\.app\.lhr\.life|etyoz-23-234-91-217\.run\.pinggy-free\.link|c2\.64\.89\.161\.7\.sslip\.io|167-114-187-145\.sslip\.io|45-207-225-224\.sslip\.io|94\.183\.156\.20\.sslip\.io|sss\.9gvjj3\.dnslog\.cn|d\.yuetu\.xin|openclowrestui\.com|sync\.microsoftupdateonline\.com|devcloud\.omikai\.com|c2\.179\.43\.183\.154\.sslip\.io|c05\.143-246-58-21\.sslip\.io|www\.ll0c\.top|authshieldmax\.com|ai4education\.me|cdn\.kuemeranti\.store|cloud\.hello-guitar\.com|einsteineducationecosystem\.com|fusioneconomynow\.com|foxxdentalpbx\.mtechli\.com|hsstandup\.com|support\.globalmining-services\.top|tapfuse\.io|www\.intranetntplc\.com|www\.ipabus\.com|www\.xuanying\.dpdns\.org|gulf\.moneroocean\.stream|chi\.or\.kr/1\.exe|mindgo\.com\.tw/patches\.zip|pre-unico\.digital\.gob\.es/Monitoring/HealthCheck\.aspx\?k=HealthCheck2026|pay\.maria\.org\.tw|stablecoin-api\.bilira\.co/crypto/fees|d8264fad-071f-4138-86d3-432398fa91ef\.webhook\.site|files\.catbox\.moe/0zkly4\.ps1|files\.catbox\.moe/nj8ao4\.ps1|temp\.sh/loVUy/sysx\.txt|tmpfiles\.org/dl/1796873175\.f5a36d93456cb897/wOAVIM9jldrX/f2\.ps1|pastebin\.com/raw/eEebS72f)(/|:|\?|$)";
+let DomainPattern = @"(?i)(^|://|\.)(kaquanhao\.oss-cn-hongkong\.aliyuncs\.com|c05\.45-39-198-18\.sslip\.io|td-pool-01\.f1push-eino\.workers\.dev|pub-9156483da38d45109355f96a7ae12cc1\.r2\.dev|localaiphotoshop\.com|near-copper-alligator\.myfilebase\.com|xmr-eu1\.nanopool\.org|moneroocean\.stream|179\.43\.175\.22\.nip\.io|888317\.xyz|docushare\.b-cdn\.net|filebin\.net/nemesiis2026|un\.info\.np/users/app_protected_files|neme\.excellentboy\.xyz|123872\.xyz|relay\.coral-86\.eu\.org|plexmex1bcd\.tech|gitlabresource\.com|i\.vietnam852\.com|ftp\.vietnam852\.com|ssl\.aaaaaaaa\.cyou|recorde\.nameresolve\.online|hxbdoor\.one|downlsrv\.com|geo\.plainupdate\.com|ultimatesoft\.net|2oc\.contentkeeper\.io|r87\.me|greedycat\.oss-cn-hongkong\.aliyuncs\.com|xchat-cdn\.oss-accelerate\.aliyuncs\.com|nemesis-relay\.infraestrutura-dab\.workers\.dev|nemesis-relay\.coral-86-2\.workers\.dev|wispy-glade-2b61\.leovo9304\.workers\.dev|pub-9f713b44098e49fc88246a955a24dd58\.r2\.dev|webcast-lou-operating-fellowship\.trycloudflare\.com|exoticamart\.oss-ap-southeast-1\.aliyuncs\.com|twsssssssssss-1380831935\.cos\.ap-singapore\.myqcloud\.com|alphaprod\.s3\.amazonaws\.com/AWS/100__destined_for_your_love_936022961|9a84bfeab8f425\.app\.lhr\.life|ab5fa5cf6b3037\.app\.lhr\.life|etyoz-23-234-91-217\.run\.pinggy-free\.link|c2\.64\.89\.161\.7\.sslip\.io|167-114-187-145\.sslip\.io|45-207-225-224\.sslip\.io|94\.183\.156\.20\.sslip\.io|sss\.9gvjj3\.dnslog\.cn|d\.yuetu\.xin|openclowrestui\.com|sync\.microsoftupdateonline\.com|devcloud\.omikai\.com|c2\.179\.43\.183\.154\.sslip\.io|c05\.143-246-58-21\.sslip\.io|www\.ll0c\.top|authshieldmax\.com|ai4education\.me|cdn\.kuemeranti\.store|cloud\.hello-guitar\.com|einsteineducationecosystem\.com|fusioneconomynow\.com|foxxdentalpbx\.mtechli\.com|hsstandup\.com|support\.globalmining-services\.top|tapfuse\.io|www\.intranetntplc\.com|www\.ipabus\.com|www\.xuanying\.dpdns\.org|gulf\.moneroocean\.stream|chi\.or\.kr/1\.exe|mindgo\.com\.tw/patches\.zip|pre-unico\.digital\.gob\.es/Monitoring/HealthCheck\.aspx\?k=HealthCheck2026|pay\.maria\.org\.tw|stablecoin-api\.bilira\.co/crypto/fees|d8264fad-071f-4138-86d3-432398fa91ef\.webhook\.site|files\.catbox\.moe/0zkly4\.ps1|files\.catbox\.moe/nj8ao4\.ps1|temp\.sh/loVUy/sysx\.txt|tmpfiles\.org/dl/1796873175\.f5a36d93456cb897/wOAVIM9jldrX/f2\.ps1|pastebin\.com/raw/eEebS72f|i\.jiancai008\.com|i\.zhzy999\.net|x\.trustx\.cc|ftp\.jiancai008\.com|proxy2\.plexmex1bcd\.tech)(/|:|\?|$)";
 DeviceNetworkEvents
 | where Timestamp >= StartTime
 | where RemoteIP in (C2AndStagingIPs)
@@ -923,7 +959,7 @@ DeviceProcessEvents
 
 
 // ----------------------------------------------------------------------------
-// Query 5.5: SophosLabs SHA-1 Payload IoC Detection (All 63 Verified SHA-1 Hashes)
+// Query 5.5: SophosLabs + ESET SHA-1 Payload IoC Detection (All 65 Verified SHA-1 Hashes)
 // Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
 //                 for Continuous NRT remove comments, order by, and Timestamp filter)
 // Source Links: #NemIIS Wave 3 - SophosLabs Official CSV (NemesIIS_IOCs_Dec2026.csv)
@@ -999,7 +1035,9 @@ let IocSha1 = dynamic([
     "66b415d0a4a8b7143b32ce403dd164d9b4e743d3", // extract64.exe (NemesIIS-CredStealer | SophosLabs CSV)
     "e6e5165df6924016e383341840698cc14d07d795", // extract64.exe (NemesIIS-CredStealer | SophosLabs CSV)
     "20177aa4f5930aa93c274d507c14cb7eea3f68ed", // extract64.exe (NemesIIS-CredStealer | SophosLabs CSV)
-    "f1f6b8a4e02dda1a5e240aea3ef327a323c33bea" // dpapimig.exe (NemesIIS-CredStealer | SophosLabs CSV)
+    "f1f6b8a4e02dda1a5e240aea3ef327a323c33bea", // dpapimig.exe (NemesIIS-CredStealer | SophosLabs CSV)
+    "dc7354f29d4c16dd1311f0fe6cca734d297c321b", // sihosts.exe (NemesIIS-Autohunt | ESET (Link 31))
+    "9f958b7bc46e3f8cbf64a56523d261524f4f1d6e", // iis.exe (NemesIIS-Autohunt | ESET (Link 31))
 ]);
 DeviceFileEvents
 | where Timestamp >= StartTime
@@ -1014,6 +1052,156 @@ DeviceFileEvents
     FileName,
     SHA1,
     SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 5.6: OUTBOUND-ONLY C2 Beacon / Callback Hunt (All 515 IoC IPs + 2 CIDR Ranges)
+// Classification: CustomDetection-Ready (single table, projects Timestamp,
+//                 DeviceId, ReportId; filter ThreatIntelConfidence ==
+//                 "High_OutboundC2OrStaging" before enabling automated
+//                 isolation in Custom Detection)
+// What it catches: This host INITIATING connections to any known NemesIIS
+//                  C2 / payload-staging / exfil / mining-pool IP. Same intel
+//                  base as Q5.3 but strictly outbound: InboundConnectionAccepted
+//                  is excluded (inbound probes FROM IoC IPs stay in Q5.3) and
+//                  an initiating process is required, so inbound scans and
+//                  idle listeners never match. Includes ipv4_is_in_range()
+//                  matching for the 2 ThruntingLabs exploitation CIDRs
+//                  (45.130.83.0/24, 173.239.211.0/24). The 4 public Ethereum
+//                  RPC endpoints stay excluded (process-scoped in Q4.10).
+// Source Links: All network intel (Links 1-35); parity with intel/iocs_network.csv
+// MITRE ATT&CK: T1071.001, T1105, T1496, T1041
+// FP Tuning: High tier is near-zero-FP on servers (dedicated attacker infra).
+//            Medium/Low tiers can FP when your own recon or SaaS scanners hit
+//            past-scanner infrastructure. RST/timeout attempts still appear in
+//            DeviceNetworkEvents, so pivot by Connections count and per-IP
+//            volume. Low tier = historical scanner/honeypot/Tor-exit IPs;
+//            never auto-block without volume+process corroboration.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(30d) for retro-hunt
+let OutboundC2IPs = dynamic([
+    // 244 High-Confidence C2, Payload Staging, Exfil & Mining Pool IPs
+    "102.220.160.82", "103.121.91.75", "103.142.212.35", "103.163.66.187", "103.40.14.87", "103.85.20.214",
+    "103.88.33.101", "104.167.241.131", "104.223.123.137", "104.233.151.35", "104.243.43.115", "105.66.133.67",
+    "106.51.68.70", "106.54.13.23", "107.149.188.45", "107.189.10.95", "110.42.32.117", "111.124.198.113",
+    "111.170.153.149", "111.93.127.58", "112.25.169.110", "113.20.3.196", "113.44.130.39", "114.66.36.40",
+    "115.231.176.128", "116.62.4.149", "117.187.184.207", "117.238.234.161", "120.199.9.131", "120.29.5.1",
+    "124.222.21.29", "129.226.91.205", "130.12.182.25", "130.94.109.54", "130.94.37.220", "130.94.92.168",
+    "132.243.166.7", "132.243.175.146", "132.243.175.158", "132.243.219.70", "134.255.225.217", "135.148.169.50",
+    "136.244.112.248", "140.235.39.236", "141.5.106.191", "141.95.72.59", "143.198.171.155", "143.246.58.21",
+    "144.208.127.163", "144.31.6.10", "144.52.87.11", "144.52.87.41", "144.76.60.58", "146.19.49.222",
+    "146.19.69.62", "146.4.7.30", "146.70.147.23", "149.104.111.71", "149.104.111.81", "149.104.31.205",
+    "149.104.78.225", "149.104.83.63", "149.28.144.228", "149.56.17.168", "149.71.98.81", "15.235.234.199",
+    "151.243.18.14", "152.233.30.18", "153.126.164.182", "154.201.91.13", "154.66.106.155", "155.117.98.101",
+    "156.229.27.131", "156.234.168.2", "156.246.93.111", "158.247.202.78", "159.65.135.219", "162.35.108.23",
+    "167.104.103.8", "167.172.148.209", "168.144.137.247", "169.197.142.15", "170.39.193.185", "171.232.252.238",
+    "172.105.169.125", "172.245.80.44", "172.67.168.131", "176.52.129.69", "176.65.148.91", "176.65.149.159",
+    "177.11.55.112", "177.231.251.14", "177.72.161.228", "179.43.140.215", "179.43.183.154", "180.188.16.105",
+    "180.71.194.241", "181.193.33.234", "182.255.88.100", "183.82.123.79", "185.194.53.220", "185.211.100.226",
+    "185.229.190.98", "185.23.253.98", "186.190.215.154", "186.240.199.73", "188.166.25.149", "188.166.79.240",
+    "188.190.31.57", "189.105.65.64", "189.172.26.35", "191.101.130.216", "193.143.1.163", "193.239.166.54",
+    "194.36.178.241", "194.60.201.40", "196.206.225.68", "196.206.225.70", "196.251.102.210", "197.255.224.29",
+    "198.104.107.142", "198.13.159.41", "198.200.58.21", "198.211.104.54", "198.38.83.6", "2.57.122.12",
+    "2.57.122.129", "2.59.219.38", "200.125.32.10", "200.125.32.102", "201.235.66.22", "203.91.76.102",
+    "204.12.163.85", "206.187.203.9", "206.206.125.75", "206.238.180.72", "208.123.119.125", "210.1.226.5",
+    "210.91.119.144", "211.101.239.28", "211.167.38.218", "211.167.38.226", "212.83.162.37", "217.138.201.140",
+    "221.121.2.177", "222.138.96.137", "23.166.88.129", "23.166.88.228", "23.166.88.28", "23.94.252.94",
+    "23.95.190.126", "31.24.80.50", "34.217.81.224", "36.154.76.210", "38.102.85.181", "38.107.226.234",
+    "38.143.66.60", "38.242.137.130", "38.33.129.162", "38.33.135.99", "38.33.137.145", "38.33.137.163",
+    "38.33.137.165", "38.55.133.238", "38.60.235.144", "38.75.137.171", "38.76.210.37", "38.91.106.108",
+    "38.91.107.112", "38.98.2.33", "38.98.2.44", "39.109.109.18", "42.61.41.5", "43.163.227.71",
+    "43.165.186.129", "43.226.58.240", "43.240.222.129", "45.12.53.205", "45.136.184.135", "45.3.54.103",
+    "45.39.198.18", "45.61.129.114", "45.77.21.127", "45.82.101.9", "45.86.68.64", "46.30.188.173",
+    "46.36.35.71", "47.243.64.18", "47.79.86.207", "47.84.15.227", "47.97.197.89", "48.102.239.2",
+    "5.253.57.10", "51.146.240.30", "51.15.109.222", "51.75.116.50", "51.79.162.49", "52.247.250.166",
+    "58.87.96.44", "59.110.156.10", "59.96.60.100", "64.120.92.37", "64.176.59.221", "64.204.80.111",
+    "64.225.113.131", "64.83.17.253", "64.89.161.7", "65.111.26.133", "66.154.101.49", "67.205.0.146",
+    "67.220.7.79", "67.220.73.34", "67.220.85.202", "68.164.5.119", "68.164.5.179", "68.168.29.21",
+    "68.168.29.23", "68.221.224.102", "69.48.229.90", "70.34.206.199", "72.2.1.24", "77.239.124.139",
+    "77.74.96.2", "79.133.42.141", "8.138.87.19", "8.221.108.61", "81.22.193.248", "82.156.215.91",
+    "83.96.72.1", "84.32.70.155", "87.118.88.159", "89.180.86.231", "89.39.66.235", "89.40.145.75",
+    "9.247.136.111", "91.121.223.40", "91.215.85.158", "91.231.186.50", "91.92.43.233", "92.44.163.16",
+    "94.103.168.97", "94.183.156.20", "95.179.136.140", "98.83.120.7"
+]);
+let ActorOrSocRadarIPs = dynamic([
+    // 13 Medium-Confidence Field Effect / SOCRadar actor & scanner IPs
+    "103.124.107.147", "138.68.41.165", "167.104.97.64", "168.144.139.48", "179.43.175.22", "198.211.100.122",
+    "23.166.88.6", "38.114.120.119", "45.248.9.172", "47.111.107.38", "47.97.105.84", "85.155.149.11",
+    "89.117.1.152"
+]);
+let HistoricalScannerIPs = dynamic([
+    // 258 Low-Confidence historical scanner/honeypot/Tor-exit IPs
+    "1.15.245.10", "103.151.172.25", "103.47.145.180", "103.7.117.179", "103.96.1.40", "104.248.198.37",
+    "104.248.205.91", "104.248.82.37", "104.28.195.187", "104.28.227.186", "104.28.248.88", "107.172.10.154",
+    "107.174.228.78", "107.175.172.60", "107.189.14.87", "108.181.0.63", "110.235.49.92", "125.115.119.160",
+    "129.148.40.20", "130.94.11.249", "134.122.137.20", "134.122.55.196", "134.195.197.192", "134.195.198.8",
+    "134.209.196.5", "134.209.214.41", "137.184.195.44", "137.220.129.21", "137.220.133.186", "137.220.137.164",
+    "138.19.117.245", "138.197.154.169", "139.64.164.31", "142.93.137.231", "142.93.230.107", "143.110.248.102",
+    "143.198.150.210", "143.198.48.159", "143.244.55.162", "144.91.96.31", "146.0.236.50", "146.190.229.28",
+    "146.190.35.59", "146.70.113.106", "146.70.117.56", "146.70.14.25", "147.182.206.187", "149.102.235.41",
+    "150.241.246.7", "150.251.32.249", "152.42.129.76", "153.56.255.240", "156.67.218.37", "157.254.222.237",
+    "158.101.73.70", "159.223.213.65", "159.223.214.172", "159.223.219.212", "159.223.237.211", "159.223.33.120",
+    "159.65.205.31", "159.65.90.60", "162.243.114.228", "162.33.179.204", "164.90.193.86", "164.90.203.159",
+    "164.92.153.42", "164.92.213.82", "165.154.207.121", "165.154.254.133", "167.71.2.78", "167.71.73.75",
+    "167.71.76.59", "167.86.122.185", "167.99.218.171", "167.99.41.116", "168.93.198.19", "169.197.142.177",
+    "172.245.30.53", "172.245.89.35", "172.86.84.235", "172.99.188.26", "176.65.149.163", "178.128.246.176",
+    "178.128.246.40", "178.128.254.135", "178.128.255.38", "178.128.46.165", "178.20.55.16", "178.62.196.82",
+    "178.62.241.102", "179.236.99.85", "180.210.220.54", "182.134.26.223", "185.129.61.4", "185.216.105.148",
+    "185.220.100.242", "185.220.100.244", "185.220.101.130", "185.220.101.184", "185.93.89.154", "186.190.215.162",
+    "187.15.134.252", "188.0.175.173", "188.166.103.124", "188.166.104.135", "188.166.109.9", "188.166.115.134",
+    "188.166.120.117", "188.166.49.40", "188.166.61.193", "188.166.86.210", "188.253.112.109", "189.24.66.66",
+    "192.236.152.52", "192.252.180.116", "192.42.116.100", "192.42.116.108", "192.42.116.143", "192.42.116.144",
+    "192.42.116.17", "192.42.116.49", "192.42.116.52", "192.42.116.94", "192.42.116.98", "195.178.110.18",
+    "195.187.53.122", "2.56.122.244", "20.127.97.15", "20.225.51.143", "202.79.161.61", "203.55.81.2",
+    "206.119.184.30", "206.189.1.160", "206.189.14.15", "206.212.255.108", "208.87.206.121", "209.126.125.36",
+    "209.50.169.200", "211.43.12.103", "212.2.236.21", "212.66.51.249", "216.108.228.39", "217.154.63.180",
+    "218.72.77.7", "23.129.64.180", "23.148.180.192", "23.154.136.177", "23.157.88.31", "23.227.203.213",
+    "23.81.40.18", "23.94.74.244", "23.95.230.28", "27.130.115.161", "31.40.205.155", "34.101.232.26",
+    "34.105.195.128", "34.107.97.40", "34.116.82.72", "34.12.146.108", "34.128.104.90", "34.128.76.186",
+    "34.147.234.65", "34.151.179.211", "34.156.195.149", "34.50.32.246", "34.64.51.134", "34.64.71.235",
+    "34.64.83.133", "34.74.131.106", "34.80.75.158", "34.81.44.74", "34.87.220.44", "34.92.77.26",
+    "35.197.168.49", "35.227.17.230", "35.244.94.157", "38.110.1.132", "38.114.123.5", "38.60.125.177",
+    "38.91.106.5", "38.91.107.101", "38.99.82.151", "41.135.68.225", "42.200.172.254", "43.167.217.64",
+    "45.130.253.214", "45.138.12.168", "45.138.12.178", "45.138.12.24", "45.138.12.42", "45.138.12.44",
+    "45.138.12.45", "45.138.12.46", "45.138.12.47", "45.138.12.48", "45.138.12.62", "45.154.230.199",
+    "45.66.35.33", "45.67.86.85", "45.86.153.225", "45.86.153.230", "46.19.138.202", "46.203.52.95",
+    "47.103.211.180", "47.237.85.58", "49.51.252.22", "5.255.123.137", "50.7.252.67", "51.158.203.95",
+    "51.194.112.237", "54.46.68.6", "57.131.138.212", "58.151.88.135", "64.177.59.177", "64.225.77.89",
+    "64.227.158.5", "64.227.73.36", "64.23.190.1", "66.240.246.89", "67.220.72.79", "68.183.1.199",
+    "68.183.10.174", "68.183.14.6", "68.64.181.203", "69.48.229.121", "69.67.151.204", "69.8.136.156",
+    "70.34.254.219", "71.6.242.87", "71.6.245.177", "71.6.245.230", "71.6.246.115", "71.6.246.34",
+    "72.60.114.212", "74.208.24.179", "74.255.67.50", "74.50.120.36", "77.216.191.205", "78.129.222.175",
+    "8.218.234.140", "80.1.236.228", "80.190.78.249", "80.66.66.66", "85.155.14.17", "85.155.15.120",
+    "85.155.15.124", "85.155.15.128", "85.155.15.47", "86.156.92.217", "87.83.64.13", "87.98.227.134",
+    "89.117.1.18", "91.216.32.72", "92.113.115.73", "92.118.204.235", "92.51.2.85", "95.135.181.100"
+]);
+DeviceNetworkEvents
+| where Timestamp >= StartTime
+| where ActionType != "InboundConnectionAccepted"
+| where isnotempty(InitiatingProcessFileName) or isnotempty(InitiatingProcessCommandLine)
+| where RemoteIP in (OutboundC2IPs)
+    or RemoteIP in (ActorOrSocRadarIPs)
+    or RemoteIP in (HistoricalScannerIPs)
+    or ipv4_is_in_range(RemoteIP, "45.130.83.0/24")
+    or ipv4_is_in_range(RemoteIP, "173.239.211.0/24")
+| extend ThreatIntelConfidence = case(
+    RemoteIP in (OutboundC2IPs), "High_OutboundC2OrStaging",
+    RemoteIP in (ActorOrSocRadarIPs), "Medium_OutboundToActorOrScanner",
+    "Low_OutboundToHistoricalScanner"
+)
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    RemoteIP,
+    RemotePort,
+    RemoteUrl,
+    ThreatIntelConfidence,
+    ActionType,
     InitiatingProcessFileName,
     InitiatingProcessCommandLine
 | order by Timestamp desc

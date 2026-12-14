@@ -11,15 +11,15 @@ Production KQL library for hunting and detecting exploitation, `.NET` machine ke
 
 | File | Queries | `CustomDetection-Ready` | `Hunting-Only` | Primary MDE Tables |
 |---|---:|---:|---:|---|
-| `00_quick_simple_hunts.kql` | 28 | 25 (0.1, 0.3 - 0.8, 0.11 - 0.28) | 3 (0.2, 0.9, 0.10) | **Start Here (4-Tier Graduated, Zero `let`, Zero Joins):** `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `AlertInfo`, `DeviceTvmSoftwareVulnerabilities` |
+| `00_quick_simple_hunts.kql` | 31 | 28 (0.1, 0.3 - 0.8, 0.11 - 0.31) | 3 (0.2, 0.9, 0.10) | **Start Here (4-Tier Graduated, Zero `let`, Zero Joins):** `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `AlertInfo`, `DeviceTvmSoftwareVulnerabilities` |
 | `01_iis_exploitation_and_w3wp_spawns.kql` | 7 | 2 (1.2, 1.4) | 5 (1.1, 1.3, 1.5 - 1.7) | `DeviceTvmSoftwareVulnerabilities`, `DeviceInfo`, `AlertInfo`, `AlertEvidence`, `DeviceEvents`, `DeviceImageLoadEvents`, `DeviceProcessEvents`, `DeviceNetworkEvents` |
 | `02_aspnet_temp_and_drop_directories.kql` | 4 | 4 (2.1 - 2.4) | 0 | `DeviceFileEvents` |
 | `03_machine_key_access_and_abuse.kql` | 7 | 6 (3.2 - 3.7) | 1 (3.1) | `DeviceProcessEvents`, `DeviceRegistryEvents`, `DeviceFileEvents`, `DeviceImageLoadEvents`, `DeviceEvents`, `DeviceInfo`, `DeviceTvmSoftwareVulnerabilities` |
-| `04_post_exploitation_and_persistence.kql` | 11 | 11 (4.1 - 4.11) | 0 | `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents` |
-| `05_ioc_hunting_hashes_ips_filenames.kql` | 5 | 4 (5.2 - 5.5) | 1 (5.1) | `DeviceFileEvents`, `DeviceProcessEvents`, `DeviceImageLoadEvents`, `DeviceNetworkEvents` |
-| **Total** | **62** | **52** | **10** | **Strictly MDE XDR Advanced Hunting Schema** |
+| `04_post_exploitation_and_persistence.kql` | 12 | 12 (4.1 - 4.12) | 0 | `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents` |
+| `05_ioc_hunting_hashes_ips_filenames.kql` | 6 | 5 (5.2 - 5.6) | 1 (5.1) | `DeviceFileEvents`, `DeviceProcessEvents`, `DeviceImageLoadEvents`, `DeviceNetworkEvents` |
+| **Total** | **67** | **57** | **10** | **Strictly MDE XDR Advanced Hunting Schema** |
 
-> **Recommended progression:** Start with **`00_quick_simple_hunts.kql`** (28 queries across 4 graduated tiers from 3-line ultra-broad sweeps to high-confidence indicator hunts, with zero `let` variables and zero joins), then move to `01` through `05` for multi-table correlation, 3-level process lineage, EtherHiding/Notepad++ backdoor hunts, and full 264 SHA-256 / 63 SHA-1 / 513 IPv4 / 78 domain IoC sweeps (parity-synced with `intel/*.csv`).
+> **Recommended progression:** Start with **`00_quick_simple_hunts.kql`** (31 queries across 4 graduated tiers from 3-line ultra-broad sweeps to high-confidence indicator hunts, with zero `let` variables and zero joins), then move to `01` through `05` for multi-table correlation, 3-level process lineage, EtherHiding/Notepad++ backdoor hunts, the dedicated OUTBOUND-only C2 beacon hunt (Q5.6), and full 278 SHA-256 / 65 SHA-1 / 515 IPv4 / 84 domain+path IoC sweeps (parity-synced with `intel/*.csv`).
 
 ---
 

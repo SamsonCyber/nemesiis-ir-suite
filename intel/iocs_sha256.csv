@@ -263,3 +263,17 @@ e87186bb1e89d91c81aec244be788d3d6eae229253c8a8b74d53d6c1e2d86d98,XMRig-Miner,dep
 f67a53d7c926f1f83ef65f4944a74750c8c57279676d3eeea806e8880ca49503,XMRig-Miner,deploy_v4_encoded.ps1,Cryptominer,High,Divert Cloud
 19cbb2c2f460fcf92bfcdea9c8a9c980fb6167335cbb537165858e0ce27c08f1,XMRig-Miner,deploy_v4_layer1.ps1,Cryptominer,High,Divert Cloud
 c158364dc702e4b93c61525cd41e0b79b2d85179e3e2d916eb65a95c364d3f0a,XMRig-Miner,deploy_v4_layer2.ps1,Cryptominer,High,Divert Cloud
+838cb370182a70ef4e9d118224a400481eb12374643043ff0545a20704f5a078,Potato-PrivEsc,hcs.exe,PrivEsc,High,LevelBlue (OTX Link 32)
+0cfb895c23131d48dfa79fc7f08219785ce9d23cfcd05d7373cbfd7d5c1a6975,NemesIIS-ModuleBackdoor,app_web.dll,Backdoor,High,LevelBlue (OTX Link 32)
+772d781f5ece480ff0eaf3cfd4cda53e068c852a1e1be0f401519ab5b7c0d4b4,NemesIIS-PostEx,phase2.ps1,Loader,High,LevelBlue (OTX Link 32)
+67efd79e09dd699ffadb84627ed4441425167b6427e4aa9b31e4250ffde7812d,NemesIIS-PostEx,sync.ps1,Loader,High,LevelBlue (OTX Link 32)
+14fde1b09e02dc2855a4f8e94ca76ee12c3be73628dff02b49209759a4508813,Potato-PrivEsc,admin.png,Loader,High,LevelBlue (OTX Link 32)
+d9f305c22d7e20373a1b8e92a21684a31118c01935349b9922b6a6abb9158653,Potato-PrivEsc,data.js,Loader,High,LevelBlue (OTX Link 32)
+001ba35a3184e2e7db516600abea476463b529232d1c5d8409210a0e59bc6c43,GhostScript-Exploit,gswin64c.exe,Loader,High,LevelBlue (OTX Link 32)
+ae79487397b2ef5494845ffc7565ba6e7a2808a90870a4476df502dc2b607ee7,GhostScript-Exploit,gsdll64.dll,Loader,High,LevelBlue (OTX Link 32)
+de2282e3aa44d3876c1c242c98428bfb8c6c99d2143712afb2104621a8de1728,NemesIIS-PythonBackdoor,<generated-identifier>.py,Backdoor,High,LevelBlue (OTX Link 32)
+e5eb1d4501f71542be0e3b44df69d5c71b3e605e9bcad5a19daa1a39615e749a,MinerMonitor,agent.js,Cryptominer,High,LevelBlue (OTX Link 32)
+f405a2ba7d58055eb7ee0ae8f355d90df9fae52f358392f56efe317ec6569895,MinerMonitor,miner-agent.zip,Loader,High,LevelBlue (OTX Link 32)
+9ec09a8c86c5a77e306abd1000bdfd3297e6b4efe54b7f24d21a0736da102d49,Nashorn-ReverseShell,nashorn-rs,Backdoor,High,LevelBlue (OTX Link 32)
+3ad0699cb0dfab2bc009ba51e549c9a842c4cefca570274cc91c8c43198b6b23,NemesIIS-Webshell,default.aspx (App_Web),Webshell,High,ThruntingLabs (Link 34)
+9783cdd475c54ec21a035b5035c80329fa14be830c71c7c133de06ed98ad86d8,WinWatchdog-BYOVD,zoom.exe,Sideloader,Medium,InfoGuard (Link 35); legit Zoom binary abused for WINMM.dll sideload

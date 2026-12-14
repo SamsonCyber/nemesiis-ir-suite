@@ -508,3 +508,83 @@ DeviceNetworkEvents
     or InitiatingProcessCommandLine contains "0xe2204a0869ace9db931fb79730ae9fa867a67de8"
 | project Timestamp, DeviceName, RemoteIP, RemotePort, RemoteUrl, InitiatingProcessFileName, InitiatingProcessCommandLine, DeviceId, ReportId
 | order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.29 [Tier 4]: NemesIIS Autohunt Worm C2 & Payload Fetches (ESET)
+// Classification: CustomDetection-Ready
+// What it catches: The NemesIIS Autohunt self-spreading worm (ESET, Link 31):
+//                  payload fetches from i.jiancai008[.]com / i.zhzy999[.]net /
+//                  x.trustx[.]cc (/sys/iis.exe), the iispost.php reporting
+//                  endpoint, and the sihosts.exe worm dropper hash.
+// Source Links: Link 31 (ESETresearch)
+// MITRE ATT&CK: T1190, T1105, T1071.001
+// ----------------------------------------------------------------------------
+DeviceNetworkEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where RemoteUrl has_any ("i.jiancai008.com/sys/iis.exe", "i.zhzy999.net/sys/iis.exe", "x.trustx.cc/sys/iis.exe", "x.trustx.cc/iispost.php")
+    or RemoteUrl contains "ftp.jiancai008.com"
+| project Timestamp, DeviceName, RemoteIP, RemotePort, RemoteUrl, InitiatingProcessFileName, InitiatingProcessCommandLine, DeviceId, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.30 [Tier 4]: AV Detection on Vulnerable IIS Hosts (Isolation-Ready)
+// Classification: CustomDetection-Ready (adapted from @thatboringbro / KQLWizard)
+// What it catches: Any Defender AV detection for the NemesIIS threat family
+//                  firing on a host that TVM still reports vulnerable to
+//                  CVE-2026-142748 or CVE-2026-105519. Set the detection rule
+//                  action to Isolate when patches cannot be applied quickly.
+// Source Links: Link 33 (thatboringbro)
+// MITRE ATT&CK: T1190, T1203
+// FP Tuning: Correlates TVM vulnerability state with AV detections only;
+//            TVM lags up to 24h behind patch installs, so a freshly patched
+//            host may still appear in VulnerableIIS (verify before isolating).
+// ----------------------------------------------------------------------------
+let lookback = 1h;
+let NemesIISThreats = dynamic([
+    "IISNemes.A!gen",
+    "IISNemes.A!exchg",
+    "IISNemes.A!sp",
+    "IISNemes.B!B",
+    "IISNemes.B!C",
+    "IISNemes.B!D",
+    "SuspSharePointInstance.G",
+    "SharePointLoadShell.G",
+    "IISMemLeak.BT",
+    "IISLeak.A"
+]);
+let VulnerableIIS =
+DeviceTvmSoftwareVulnerabilities
+| where CveId == "CVE-2026-142748" or CveId == "CVE-2026-105519"
+| distinct DeviceId;
+DeviceEvents
+| where Timestamp >= ago(lookback)
+| where DeviceId has_any (VulnerableIIS)
+| where ActionType == "AntivirusDetection"
+| extend ParsedFields = parse_json(AdditionalFields)
+| where ParsedFields.ThreatName has_any (NemesIISThreats)
+| project Timestamp, DeviceId, DeviceName, ActionType, ThreatName = tostring(ParsedFields.ThreatName), ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.31 [Tier 4]: ThruntingLabs Exploitation Source Ranges (CIDR)
+// Classification: CustomDetection-Ready
+// What it catches: Inbound NemesIIS exploitation attempts from the two
+//                  ThruntingLabs-captured source ranges (45.130.83.0/24,
+//                  173.239.211.0/24) plus their observed source IPs, and the
+//                  ThruntingLabs webshell SHA-256 (App_Web_default.aspx DLL).
+// Source Links: Link 34 (ThruntingLabs)
+// MITRE ATT&CK: T1190, T1105
+// FP Tuning: These are dedicated exploitation ranges; any hit warrants review.
+//            Pivot on cs(User-Agent) + repeated 404->200 patterns in IIS logs.
+// ----------------------------------------------------------------------------
+union DeviceNetworkEvents, DeviceFileEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where ( ActionType == "InboundConnectionAccepted" and
+        ( ipv4_is_in_range(RemoteIP, "45.130.83.0/24")
+          or ipv4_is_in_range(RemoteIP, "173.239.211.0/24") ) )
+    or SHA256 == "3ad0699cb0dfab2bc009ba51e549c9a842c4cefca570274cc91c8c43198b6b23"
+| project Timestamp, DeviceId, DeviceName, ActionType, RemoteIP, RemotePort, FileName, FolderPath, SHA256, InitiatingProcessFileName, ReportId
+| order by Timestamp desc
