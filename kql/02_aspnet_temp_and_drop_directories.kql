@@ -1,0 +1,275 @@
+// ============================================================================
+// NemesIIS IR Suite - Defender XDR Advanced Hunting KQL Library
+// File: 02_aspnet_temp_and_drop_directories.kql
+// Scope: Temporary ASP.NET Files Compilation Artifacts, Windows\Temp & AppPool
+//        %TEMP% Drops, Webroot / Exchange / RDWeb / SharePoint Webshells, and
+//        ProgramData / Users\Public Staging Directories
+// Covered CVEs: CVE-2026-142748 (NemesIIS), CVE-2026-105519
+// ============================================================================
+
+
+// ----------------------------------------------------------------------------
+// Query 2.1: Temporary ASP.NET Files Dynamic Compilation Artifacts
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 note that normal VB/ASP.NET compiles match too - use as hunting
+//                 or scope to C#-only servers / unexpected App_Web_default.aspx.* hits)
+// Source Links: Link 2, Link 3 (fixed X URL corruption -> "Temporary ASP.NET Files"),
+//               Link 11 (translated from ES|QL), Link 15 (translated from EID 4663),
+//               Link 19, Link 29
+// MITRE ATT&CK: T1190 (Exploit Public-Facing Application), T1059.005 (Visual Basic),
+//               T1027.004 (Compile After Delivery)
+// FP Tuning: Normal ASP.NET compilation writes .compiled and App_Web_*.dll after
+//            deployments or app pool cache invalidation, and clean IIS/ASP.NET
+//            startup natively creates preStartInitList.web via w3wp.exe inside
+//            Temporary ASP.NET Files. Therefore preStartInitList.web is ONLY
+//            flagged when created outside Temporary ASP.NET Files (custom
+//            <compilation tempDirectory="..."> evasion) or by vbc.exe/csc.exe/shells.
+//            Prioritize: (1) vbc.exe writes on C#-only servers, (2) App_Web_default.aspx.*.dll
+//            on sites lacking default.aspx, (3) IsCustomTempDirectory == true (allowlist
+//            any host legitimately configured with <compilation tempDirectory="...">),
+//            and (4) .compiled files whose virtualPath contains VB CodeDOM breakouts
+//            (inspected by Invoke-NemesIISTriage.ps1 Check 06). Never classify
+//            App_Web_*.dll by imphash (Elastic proved benign and malicious share imphashes).
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceFileEvents
+| where Timestamp >= StartTime
+| where ActionType in ("FileCreated", "FileModified", "FileRenamed")
+| where (
+    FolderPath contains "Temporary ASP.NET Files"
+    and (
+        (
+            InitiatingProcessFileName in~ ("vbc.exe", "csc.exe", "w3wp.exe", "iisexpress.exe")
+            and (
+                (FileName startswith "App_Web_" and FileName endswith ".dll")
+                or FileName endswith ".compiled"
+                or FileName endswith ".vb"
+                or FileName endswith ".cmdline"
+                or FileName endswith ".rsp"
+            )
+        )
+        or (
+            FileName =~ "preStartInitList.web"
+            and InitiatingProcessFileName in~ ("vbc.exe", "csc.exe", "cmd.exe", "powershell.exe", "pwsh.exe")
+        )
+    )
+)
+    or (
+        not(FolderPath contains "Temporary ASP.NET Files")
+        and InitiatingProcessFileName in~ ("vbc.exe", "csc.exe", "w3wp.exe", "iisexpress.exe")
+        and (
+            (FileName startswith "App_Web_" and FileName endswith ".dll")
+            or FileName endswith ".compiled"
+            or FileName =~ "preStartInitList.web"
+        )
+    )
+| extend
+    IsDefaultAspxCarrier = FileName contains "App_Web_default.aspx" or FileName contains "default.aspx",
+    IsCustomTempDirectory = not(FolderPath contains "Temporary ASP.NET Files")
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    IsDefaultAspxCarrier,
+    IsCustomTempDirectory,
+    FolderPath,
+    FileName,
+    SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 2.2: Windows\Temp & AppPool %TEMP% NemesIIS Drop & Output Patterns
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 for Continuous NRT remove comments and Timestamp filter)
+// Source Links: Link 1 (Blackfish), Link 2 (Huntress), Link 4 (0x534c / KQLWizard),
+//               Link 11 (Elastic), Link 20 (pwndefend), Link 26 (DFIR_Radar),
+//               Thomas Marcussen
+// MITRE ATT&CK: T1190, T1059, T1105, T1074.001 (Local Data Staging), T1496 (Resource Hijacking)
+// FP Tuning: High-signal artifact naming patterns observed in Dec 2026 NemesIIS
+//            campaigns, including AppPool ServiceProfiles Temp paths
+//            (NETWORK SERVICE / LOCAL SERVICE). Generic svchost.exe or gp.exe
+//            outside \System32\ inside \Temp\ is inherently suspicious.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceFileEvents
+| where Timestamp >= StartTime
+| where ActionType in ("FileCreated", "FileModified", "FileRenamed")
+| where (
+    FolderPath matches regex @"(?i)(\\Windows\\Temp|\\Windows\\SystemTemp|\\AppData\\Local\\Temp)(\\|$)"
+    and (
+        FileName matches regex @"^(?i)o_[a-z0-9]{6}\.txt$"
+        or FileName matches regex @"^(?i)nmx_[0-9a-f]{8}\.txt$"
+        or FileName matches regex @"^(?i)nem_[0-9a-f]{8}\.txt$"
+        or FileName matches regex @"^(?i)H_[0-9a-f]{6}\.txt$"
+        or (
+            FileName matches regex @"^(?i)KB\d+\.tmp$"
+            and InitiatingProcessFileName !in~ ("TrustedInstaller.exe", "TiWorker.exe", "dism.exe", "wusa.exe", "wuauclt.exe")
+        )
+        or FileName matches regex @"^(?i)NEMFLAG_[0-9a-f]{4,16}(\.txt)?$"
+        or FileName matches regex @"^(?i)nemesis_url-main_\d+\.txt$"
+        or FileName matches regex @"^(?i)main_\d+\.txt$"
+        or FileName matches regex @"^(?i)svchost\.exe_\d+\.b64$"
+        or FileName matches regex @"^(?i)svchost\.[a-z0-9]{5}\.exe$"
+        or FileName matches regex @"^(?i)\.nms_[a-z0-9]+\.out$"
+        or FileName in~ (
+            "s.b64", "gp.exe", "nms_stage.exe", "svchost.exe", "svc.exe",
+            "iis2.exe", "winsvc.exe", "zz.exe", "m25.exe",
+            "p.ps1", "i.bat", "cs_sync.exe", "cs.out", "zcj_sam.hiv",
+            "zcj_sys.hiv", "zz_probe.txt", "nm-helper.exe",
+            "xmllite.debug", "biont_status.log", "hwa_status.log",
+            "nwt.exe", ".X19841f-u", ".X83d322-u", "tdup_trace.log",
+            "config_oegzvp.tmp", "stage1.txt", "xt.txt", "x_fa37eeab7b.txt",
+            "e4241.dll", "pnp4409x.b64", "psp2.bin", "gp.txt", "mrsx.exe",
+            "pnp46.exe", "Chrome-111.exe", "Chrome-2.exe", "ds_update.bat",
+            "ds_dl.tmp", "dsdrv.sys", "dstrc.log", "o_dc9a93.txt", "nm.t",
+            "poc_nemesiis_rce.txt", "npp.log", "nkp6.exe", "1f.exe",
+            "sv.exe", "xm.log", "WinRing0x64.sys"
+        )
+        or (
+            FileName in~ ("main.exe", "v.exe")
+            and InitiatingProcessFileName in~ ("w3wp.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "curl.exe", "certutil.exe", "bitsadmin.exe")
+        )
+    )
+)
+    or FolderPath matches regex @"(?i)(\\EdgeComponentStaging|\\Windows\\SystemTemp\\nemesis_url|\\Temp\\xmllite|\\tempXLINK)(\\|$)"
+    or (FolderPath matches regex @"(?i)\\inetpub\\temp(\\|$)" and FileName =~ "lsass.dmp")
+    or (FolderPath matches regex @"(?i)\\ASPNET_Cache(\\|$)" and FileName in~ ("iisexpress_worker.exe", "config.json", "err.txt"))
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    FolderPath,
+    FileName,
+    SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 2.3: Webroot, Exchange, RDWeb & SharePoint Webshell Creations & Tampering
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 for Continuous NRT tune known CI/CD deployment accounts)
+// Source Links: Link 2, Link 10, Link 11 (translated from ES|QL), Link 29 (ARTEX sh.aspx)
+// MITRE ATT&CK: T1505.003 (Server Software Component: Web Shell), T1105
+// FP Tuning: Normal web deployments by CI/CD or administrators write .aspx/.dll
+//            files into inetpub. High-signal triggers here are: (1) known NemesIIS
+//            webshell filename regexes (w????????.aspx, _vti_<6hex>.aspx,
+//            settings_prod_*.aspx, Wolf.aspx, nms_scheme_*.aspx), OR (2) web
+//            worker processes (w3wp.exe), srv.exe, certutil.exe, or shells writing
+//            executable/script/config files directly into web roots.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+let SuspectWriters = dynamic([
+    "w3wp.exe", "iisexpress.exe", "srv.exe", "cmd.exe", "powershell.exe",
+    "pwsh.exe", "certutil.exe", "curl.exe", "bitsadmin.exe", "wmic.exe"
+]);
+DeviceFileEvents
+| where Timestamp >= StartTime
+| where ActionType in ("FileCreated", "FileModified", "FileRenamed")
+| where FileName matches regex @"^(?i)w[0-9a-f]{8}\.aspx$"
+    or (
+        FileName matches regex @"^(?i)_vti_[0-9a-f]{6}\.aspx$"
+        and FolderPath matches regex @"(?i)(aspnet_client|system_web|App_Start|\\Config(\\|$))"
+    )
+    or FileName matches regex @"^(?i)settings_prod_.*\.aspx$"
+    or FileName matches regex @"^(?i)nms_scheme_\d{6}\.aspx$"
+    or FileName matches regex @"(?i)\.q7x$"
+    or FileName in~ (
+        "Wolf.aspx", "sh.aspx", "20261294730111.aspx",
+        "defauIt.aspx", "default_jsbg.ashx", "vnrr0x.aspx",
+        "Core_v12161.aspx", "default_kohb.ashx", "inject_memshell.aspx",
+        "Nxploited.aspx", "Nxploited.php", "h.aspx", "payload.aspx",
+        "ant.aspx", "nx.aspx", "nmx.aspx", "win_upd.aspx",
+        "uploader.aspx", "hello_main.aspx", "iis_webshell.aspx",
+        "resp1a2b3.aspx", "nms_k7p.aspx", "z213807ede9.aspx",
+        "p4144.bin", "psp4144.bin"
+    )
+    or (
+        FileName =~ "s.aspx"
+        and InitiatingProcessFileName in~ (SuspectWriters)
+    )
+    or (
+        FolderPath matches regex @"(?i)\\(inetpub|wwwroot|RDWeb|WebApps|SMS_BGB|aspnet_client|system_web|App_Start|Exchange Server)(\\|$)"
+        and FileName matches regex @"(?i)\.(aspx|ashx|asmx|ascx|cshtml|asp|cer|config|dll|q7x)$"
+        and InitiatingProcessFileName in~ (SuspectWriters)
+        and not(FolderPath contains "Temporary ASP.NET Files")
+    )
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    FolderPath,
+    FileName,
+    SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessAccountName
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 2.4: ProgramData and Users\Public Post-Exploitation Staging Directories
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 for Continuous NRT remove comments and Timestamp filter)
+// Source Links: Link 2, Link 11, Link 26, #NemIIS Wave 1 & Wave 2, Thomas Marcussen
+// MITRE ATT&CK: T1105 (Ingress Tool Transfer), T1036.005 (Masquerading), T1486, T1496
+// FP Tuning: Covers WinHost, netsvc, DeviceHealth_<10hex> ransomware staging,
+//            ProgramData\MSAgent Notepad++ side-loading (npp.nzp, ayalwt.dll,
+//            kjdaajlxp.dll, axfyti.dll), C:\ProgramData\b.bat / winsvc.exe, BYOVD
+//            drivers (HWAudioOs2Ec.sys, biontdrv.sys, BootRepair.sys, WinRing0x64.sys),
+//            and C:\Users\Public drops. Note: WinRing0x64.sys may appear on
+//            workstations with approved hardware-monitoring utilities.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceFileEvents
+| where Timestamp >= StartTime
+| where ActionType in ("FileCreated", "FileModified", "FileRenamed")
+| where FolderPath matches regex @"(?i)\\ProgramData\\(WinHost|netsvc|xmllite|artx5v|MsEdge4435|MSAgent|Microsoft\\Windows\\Caches\\9f2c7a1e4b6d48c0a3e5f7b9d1c3e5a7)(\\|$)"
+    or FolderPath matches regex @"(?i)\\ProgramData\\b(\\|$)"
+    or FolderPath matches regex @"(?i)\\ProgramData\\DeviceHealth_[0-9a-f]{10}(\\|$)"
+    or (FolderPath matches regex @"(?i)^C:\\ProgramData(\\[^\\]+)?$" and FileName in~ ("b.bat", "winsvc.exe", "pwsh.exe", "e4241.dll", "DeviceHealth_marker.txt"))
+    or (FolderPath contains @"C:\ProgramData" and FileName matches regex @"^(?i)DeviceHealth_marker_[0-9a-f]{10}\.txt$")
+    or FileName in~ ("npp.nzp", "ayalwt.dll", "kjdaajlxp.dll", "axfyti.dll")
+    or (FileName =~ "notepad++.exe" and FolderPath matches regex @"(?i)(\\ProgramData|\\Windows\\Temp)(\\|$)")
+    or (FolderPath matches regex @"(?i)^C:\\Windows\\System32(\\[^\\]+)?$" and FileName matches regex @"^(?i)svchost\.[a-z0-9]{5}\.exe$")
+    or (FolderPath matches regex @"(?i)^C:\\Windows\\System32\\drivers(\\[^\\]+)?$" and FileName in~ ("HWAudioOs2Ec.sys", "biontdrv.sys", "BootRepair.sys", "WinRing0x64.sys"))
+    or (
+        FolderPath matches regex @"(?i)^C:\\Users\\Public(\\|$)"
+        and (
+            FileName in~ (
+                "rns.exe", "sspicli.dll", "mswsock.dll", "ms-render.exe",
+                "main.exe", "abc.zip", "AGHelper_x64.exe", "runtime.dll",
+                "runtime.png", "nvm.exe", "userinit.exe", "dfsvc.exe"
+            )
+            or FolderPath contains "MicrosoftEdgeUpdate"
+            or (
+                InitiatingProcessFileName in~ ("w3wp.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "certutil.exe", "curl.exe")
+                and FileName matches regex @"(?i)\.(exe|dll|ps1|bat|cmd|zip|hta)$"
+            )
+        )
+    )
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    FolderPath,
+    FileName,
+    SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName
+| order by Timestamp desc

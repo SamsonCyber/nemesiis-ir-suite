@@ -1,0 +1,440 @@
+// ============================================================================
+// NemesIIS IR Suite - Defender XDR Advanced Hunting KQL Library
+// File: 03_machine_key_access_and_abuse.kql
+// Scope: ASP.NET MachineKey & AutoGenKey CLI Harvesting, Registry/Config
+//        Tampering, Post-Patch ViewState RCE, In-Memory Key Stealers (m15.dll),
+//        and Reflective AMSI Script Content
+//
+// CRITICAL MDE SCHEMA SCOPE NOTE:
+//   In Microsoft Defender XDR Advanced Hunting, DeviceRegistryEvents and
+//   DeviceFileEvents log MODIFICATIONS, CREATIONS, DELETIONS, and RENAMES ONLY
+//   (they do NOT record read-only file opens or registry queries).
+//   Therefore:
+//     - Machine key READ/THEFT hunting in MDE uses DeviceProcessEvents (CLI
+//       harvesting via findstr/find/reg/appcmd/aspnet_regiis/powershell) and
+//       DeviceEvents (AmsiScriptContent for reflective memory extraction).
+//     - Registry/Config queries here detect TAMPERING or unauthorized writes.
+//     - SACL-based read auditing (Windows Security EID 4663 / 4657) is
+//       covered locally by powershell/Invoke-NemesIISTriage.ps1 (Check 02).
+//   Never project raw ProcessCommandLine when it could expose plaintext
+//   validationKey/decryptionKey values; omit or summarize indicator keywords.
+// ============================================================================
+
+
+// ----------------------------------------------------------------------------
+// Query 3.1: MachineKey & AutoGenKeys CLI Harvesting (3-Level Lineage + TVM/Exposure)
+// Classification: Hunting-Only (3-level w3wp.exe process tree via ProcessUniqueId
+//                 -> InitiatingProcessUniqueId, joined with DeviceInfo & TVM)
+// Source Links: Link 2, Link 4, Link 11 (translated from Lucene), Link 13, Link 18,
+//               Link 29, SigmaHQ PR #6750
+// MITRE ATT&CK: T1552.001 (Credentials In Files), T1552.002 (Credentials in Registry),
+//               T1083, T1012
+// FP Tuning: Covers w3wp.exe children (Level 1), grandchildren (Level 2), AND
+//            great-grandchildren (Level 3, e.g., w3wp -> cmd -> powershell -> findstr)
+//            using ProcessUniqueId lineage. Intentionally omits raw ProcessCommandLine
+//            from output to avoid leaking key material into SIEM/hunting logs.
+//            Correlate hits with IIS logs and rotate machine keys immediately.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+let TargetCves = dynamic(["CVE-2026-142748", "CVE-2026-105519", "CVE-2026-145705"]);
+let AllProcessEvents = materialize(
+    DeviceProcessEvents
+    | where Timestamp >= StartTime
+    | project
+        Timestamp, DeviceId, DeviceName, ReportId, AccountName, FileName,
+        ProcessCommandLine, ProcessUniqueId, InitiatingProcessUniqueId,
+        InitiatingProcessFileName, InitiatingProcessParentFileName,
+        InitiatingProcessFolderPath, InitiatingProcessAccountName
+);
+let Level1Ids = AllProcessEvents
+    | where (
+        InitiatingProcessFileName in~ ("w3wp.exe", "iisexpress.exe")
+        or InitiatingProcessFolderPath contains @"\inetpub"
+        or InitiatingProcessFolderPath contains "Temporary ASP.NET Files"
+    )
+        and isnotempty(ProcessUniqueId)
+    | distinct DeviceId, ProcessUniqueId;
+let Level2Ids = AllProcessEvents
+    | where isnotempty(InitiatingProcessUniqueId) and isnotempty(ProcessUniqueId)
+    | join kind=inner Level1Ids on $left.DeviceId == $right.DeviceId, $left.InitiatingProcessUniqueId == $right.ProcessUniqueId
+    | distinct DeviceId, ProcessUniqueId;
+let W3wpTreeProcs = AllProcessEvents
+    | where InitiatingProcessFileName in~ ("w3wp.exe", "iisexpress.exe")
+        or InitiatingProcessParentFileName in~ ("w3wp.exe", "iisexpress.exe")
+        or InitiatingProcessFolderPath contains @"\inetpub"
+        or InitiatingProcessFolderPath contains "Temporary ASP.NET Files"
+    | extend IISRelation = case(
+        InitiatingProcessFileName in~ ("w3wp.exe", "iisexpress.exe"), "Level1_Child",
+        InitiatingProcessParentFileName in~ ("w3wp.exe", "iisexpress.exe"), "Level2_Grandchild",
+        "WebPathInitiator"
+    )
+    | union (
+        AllProcessEvents
+        | where isnotempty(InitiatingProcessUniqueId)
+        | join kind=inner Level2Ids on $left.DeviceId == $right.DeviceId, $left.InitiatingProcessUniqueId == $right.ProcessUniqueId
+        | extend IISRelation = "Level3_GreatGrandchild"
+    )
+    | summarize arg_min(Timestamp, *) by DeviceId, ProcKey = coalesce(ProcessUniqueId, tostring(ReportId));
+let ProcessHits = W3wpTreeProcs
+    | where (
+        FileName in~ ("findstr.exe", "find.exe")
+        and (
+            ProcessCommandLine has_any (
+                "machineKey", "validationKey", "decryptionKey",
+                "connectionString", "connectionStrings", "configSource"
+            )
+            or ProcessCommandLine contains "AWS_SECRET_ACCESS_KEY"
+        )
+    )
+        or (
+            FileName =~ "reg.exe"
+            and (ProcessCommandLine has_any ("AutoGenKey", "AutoGenKeys") or ProcessCommandLine contains @"\ASP.NET\")
+        )
+        or (
+            FileName in~ ("appcmd.exe", "aspnet_regiis.exe")
+            and (
+                ProcessCommandLine has_any ("machineKey", "connectionStrings")
+                or ProcessCommandLine contains "-pdf"
+                or ProcessCommandLine contains "-pd"
+                or ProcessCommandLine contains "-px"
+                or ProcessCommandLine contains "/text:"
+            )
+        )
+        or (
+            FileName in~ ("cmd.exe", "powershell.exe", "pwsh.exe")
+            and (
+                ProcessCommandLine has_any (
+                    "machineKey", "validationKey", "decryptionKey", "AutoGenKey", "AutoGenKeys",
+                    "MachineKeySection", "MachineKeyMasterKeyProvider", "ValidationKeyInternal",
+                    "DecryptionKeyInternal", "MachineKeys"
+                )
+                or ProcessCommandLine contains "s_autogenKeys"
+                or ProcessCommandLine contains "System.Web.HttpRuntime"
+                or ProcessCommandLine contains "GetField("
+            )
+        )
+    | extend MatchedIndicator = case(
+        ProcessCommandLine has "ValidationKeyInternal", "ValidationKeyInternal",
+        ProcessCommandLine has "DecryptionKeyInternal", "DecryptionKeyInternal",
+        ProcessCommandLine contains "s_autogenKeys", "s_autogenKeys",
+        ProcessCommandLine contains "System.Web.HttpRuntime", "HttpRuntime_Reflection",
+        ProcessCommandLine has "AutoGenKey", "AutoGenKey",
+        ProcessCommandLine has "validationKey", "validationKey",
+        ProcessCommandLine has "decryptionKey", "decryptionKey",
+        ProcessCommandLine has "machineKey", "machineKey",
+        ProcessCommandLine has "MachineKeys", "RSA_MachineKeys",
+        "ConfigSecretSearch"
+    )
+    | project
+        Timestamp, DeviceId, DeviceName, ReportId, IISRelation, MatchedIndicator,
+        AccountName, FileName, InitiatingProcessFileName, InitiatingProcessAccountName,
+        InitiatingProcessParentFileName, ProcessUniqueId;
+let HitDevices = ProcessHits | distinct DeviceId;
+let Exposure = DeviceInfo
+    | where Timestamp >= ago(30d) and DeviceId in (HitDevices)
+    | summarize arg_max(Timestamp, IsInternetFacing, PublicIP, OSPlatform, OSVersion) by DeviceId;
+let TvmExposure = DeviceTvmSoftwareVulnerabilities
+    | where DeviceId in (HitDevices) and CveId in~ (TargetCves)
+    | summarize MatchedCves = make_set(CveId) by DeviceId;
+ProcessHits
+| join kind=leftouter Exposure on DeviceId
+| join kind=leftouter TvmExposure on DeviceId
+| project
+    Timestamp,
+    DeviceName,
+    MatchedIndicator,
+    IISRelation,
+    AccountName,
+    InitiatingProcessAccountName,
+    FileName,
+    InitiatingProcessFileName,
+    InitiatingProcessParentFileName,
+    IsInternetFacing,
+    PublicIP,
+    OSPlatform,
+    OSVersion,
+    MatchedCves,
+    DeviceId,
+    ReportId,
+    ProcessUniqueId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 3.2: MachineKey & AutoGenKeys CLI Discovery (Single-Table NRT Variant)
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 for Continuous NRT remove comments and Timestamp filter)
+// Source Links: Link 13, Link 18, SigmaHQ PR #6750, Thomas Marcussen
+// MITRE ATT&CK: T1552.001, T1552.002
+// FP Tuning: High-fidelity Custom Detection rule. Normal IIS operations do not
+//            spawn findstr/reg/appcmd/aspnet_regiis from w3wp.exe searching for
+//            machineKey or AutoGenKeys. Omits raw ProcessCommandLine to prevent
+//            leaking key values in alert records.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceProcessEvents
+| where Timestamp >= StartTime
+| where InitiatingProcessFileName =~ "w3wp.exe" or InitiatingProcessParentFileName =~ "w3wp.exe"
+| where (
+    FileName in~ ("findstr.exe", "find.exe")
+    and ProcessCommandLine has_any ("machineKey", "validationKey", "decryptionKey", "connectionStrings", "configSource")
+)
+    or (
+        FileName =~ "reg.exe"
+        and (ProcessCommandLine has_any ("AutoGenKey", "AutoGenKeys") or ProcessCommandLine contains @"\ASP.NET\")
+    )
+    or (
+        FileName in~ ("appcmd.exe", "aspnet_regiis.exe")
+        and (
+            ProcessCommandLine has "machineKey"
+            or ProcessCommandLine contains "-pdf"
+            or ProcessCommandLine contains "-pd"
+            or ProcessCommandLine contains "-px"
+        )
+    )
+    or (
+        FileName in~ ("cmd.exe", "powershell.exe", "pwsh.exe")
+        and (
+            ProcessCommandLine has_any (
+                "machineKey", "AutoGenKey", "MachineKeySection", "MachineKeyMasterKeyProvider",
+                "ValidationKeyInternal", "DecryptionKeyInternal"
+            )
+            or ProcessCommandLine contains "s_autogenKeys"
+            or ProcessCommandLine contains "System.Web.HttpRuntime"
+        )
+    )
+| extend
+    IISRelation = iff(InitiatingProcessFileName =~ "w3wp.exe", "Child", "Grandchild"),
+    MatchedIndicator = case(
+        ProcessCommandLine has "AutoGenKey", "AutoGenKey",
+        ProcessCommandLine contains "s_autogenKeys", "s_autogenKeys",
+        ProcessCommandLine contains "System.Web.HttpRuntime", "HttpRuntime_Reflection",
+        ProcessCommandLine has "ValidationKeyInternal", "ValidationKeyInternal",
+        ProcessCommandLine has "validationKey", "validationKey",
+        ProcessCommandLine has "decryptionKey", "decryptionKey",
+        "machineKey"
+    )
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    AccountDomain,
+    AccountName,
+    IISRelation,
+    MatchedIndicator,
+    FileName,
+    InitiatingProcessFileName,
+    InitiatingProcessParentFileName,
+    ProcessUniqueId,
+    InitiatingProcessUniqueId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 3.3: Non-IIS Process Tampering with ASP.NET AutoGenKeys or ViewState MAC Registry Settings
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 note DeviceRegistryEvents captures writes/creates/deletes only)
+// Source Links: Link 22 (Soroush), Link 29, #NemIIS Wave 2 (TrustedSec AppContext switches)
+// MITRE ATT&CK: T1112 (Modify Registry), T1562.001
+// FP Tuning: Normal IIS/CLR runtime writes AutoGenKeys from w3wp.exe or updates
+//            via TrustedInstaller/TiWorker/msiexec. Any non-IIS/non-installer
+//            process modifying AutoGenKey*, AspNetEnforceViewStateMac,
+//            LegacyViewStateMac, or NemesIIS patch-disable AppContext switches
+//            (UseLegacyPathHandling, DoNotSanitizeCodeDomPragmaFileName,
+//            UseLegacySuspiciousPhysicalPathCheck) is critical priority.
+//            Omits raw RegistryValueData for AutoGenKey blobs to avoid secret exposure.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceRegistryEvents
+| where Timestamp >= StartTime
+| where ActionType in ("RegistryValueSet", "RegistryKeyCreated", "RegistryValueDeleted", "RegistryKeyDeleted")
+| where RegistryKey contains @"\Microsoft\ASP.NET\4.0.30319.0\AutoGenKey"
+    or RegistryKey contains @"\Microsoft\ASP.NET\2.0.50727.0\AutoGenKey"
+    or RegistryValueName has_any ("AutoGenKeyV4", "AutoGenKey", "AspNetEnforceViewStateMac", "LegacyViewStateMac")
+    or RegistryValueName contains "UseLegacyPathHandling"
+    or RegistryValueName contains "DoNotSanitizeCodeDomPragmaFileName"
+    or RegistryValueName contains "UseLegacySuspiciousPhysicalPathCheck"
+    or (
+        RegistryKey contains @"\.NETFramework\AppContext"
+        and (
+            RegistryValueName contains "UseLegacyPathHandling"
+            or RegistryValueName contains "DoNotSanitizeCodeDomPragmaFileName"
+            or RegistryValueName contains "UseLegacySuspiciousPhysicalPathCheck"
+        )
+    )
+| where InitiatingProcessFileName !in~ ("w3wp.exe", "iisexpress.exe", "TrustedInstaller.exe", "TiWorker.exe", "msiexec.exe")
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    RegistryKey,
+    RegistryValueName,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessAccountName
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 3.4: Suspicious Modification or Tampering of web.config, machine.config,
+//            applicationHost.config, or RSA MachineKeys Store
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 note DeviceFileEvents captures creates/modifies/renames/deletes only)
+// Source Links: Link 2, Link 11, Link 22, Link 29
+// MITRE ATT&CK: T1552.001, T1505, T1565.001
+// FP Tuning: Legitimate admin/CI deployments edit web.config, and IIS Admin /
+//            appcmd edits applicationHost.config. Alerting focuses on w3wp.exe
+//            or shells/LOLBins modifying .config files, or non-system processes
+//            writing/deleting files under C:\ProgramData\Microsoft\Crypto\RSA\MachineKeys.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceFileEvents
+| where Timestamp >= StartTime
+| where ActionType in ("FileCreated", "FileModified", "FileRenamed", "FileDeleted")
+| where (
+    FileName in~ ("web.config", "machine.config", "applicationHost.config")
+    and (
+        InitiatingProcessFileName in~ ("w3wp.exe", "iisexpress.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "certutil.exe", "7z.exe", "rar.exe", "makecab.exe")
+    )
+)
+    or (
+        FolderPath contains @"\Microsoft\Crypto\RSA\MachineKeys"
+        and InitiatingProcessFileName !in~ ("lsass.exe", "svchost.exe", "w3wp.exe", "aspnet_regiis.exe", "TrustedInstaller.exe", "TiWorker.exe")
+    )
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    FolderPath,
+    FileName,
+    SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessAccountName
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 3.5: Post-Patch ViewState Deserialization RCE Indicator (Direct w3wp.exe Shell/LOLBin)
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId)
+// Source Links: Link 22 (Soroush), Link 29, Thomas Marcussen
+// MITRE ATT&CK: T1190, T1059.001, T1059.003
+// FP Tuning: When an attacker steals a machineKey before patching and re-enters
+//            after patching via forged __VIEWSTATE deserialization (ysoserial.net),
+//            w3wp.exe spawns shells/LOLBins directly WITHOUT any vbc.exe compile.
+//            Compare hits against Query 1.3 (vbc.exe compile chain) and IIS
+//            EID 1316/4009 & 1309/3005 (PowerShell Check 02).
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+let SuspiciousDirectChildren = dynamic([
+    "cmd.exe", "powershell.exe", "pwsh.exe", "whoami.exe", "hostname.exe",
+    "ipconfig.exe", "tasklist.exe", "netstat.exe", "net.exe", "net1.exe",
+    "nltest.exe", "certutil.exe", "curl.exe", "mshta.exe", "rundll32.exe", "bitsadmin.exe"
+]);
+DeviceProcessEvents
+| where Timestamp >= StartTime
+| where InitiatingProcessFileName in~ ("w3wp.exe", "iisexpress.exe")
+| where FileName in~ (SuspiciousDirectChildren)
+| where not(ProcessCommandLine matches regex @"(?i)^""?(?:[A-Za-z]:\\[^""]*\\)?cmd(?:\.exe)?""?\s+/c\s+""?whoami(?:\.exe)?""?\s+/priv\s*""?\s*$")
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    AccountName,
+    FileName,
+    ProcessCommandLine,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 3.6: In-Memory MachineKey Stealer & Suspicious DLL Loads into w3wp.exe
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 for Continuous NRT remove comments and Timestamp filter)
+// Source Links: Link 1 (Blackfish yk_aio.dll), Link 2 (Huntress m15.dll),
+//               Link 11 (Elastic), Link 17 (IISniperBOF blind-spot warning)
+// MITRE ATT&CK: T1620 (Reflective Code Loading), T1055, T1552
+// FP Tuning: Fileless key stealers (m15.dll) and rootkits (yk_aio.dll) load into
+//            w3wp.exe without spawning child processes. Also catches DLLs loaded
+//            from Temp, ProgramData (excluding Microsoft Defender AMSI MpOav.dll),
+//            or Users\Public. Standard System32, SysWOW64, and WinSxS paths for
+//            sspicli.dll / mswsock.dll are excluded (allowing full MDE paths
+//            C:\Windows\System32\<dll> while catching subdirectory spoofing).
+//            Exclude approved APM/profiling DLLs under C:\ProgramData if needed.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceImageLoadEvents
+| where Timestamp >= StartTime
+| where InitiatingProcessFileName in~ ("w3wp.exe", "iisexpress.exe")
+| where FileName in~ ("m15.dll", "yk_aio.dll", "FileEncryptor20.dll", "godpotato_loader.exe")
+    or (
+        FolderPath matches regex @"(?i)(\\Windows\\Temp|\\AppData\\Local\\Temp|\\Users\\Public|\\ProgramData)(\\|$)"
+        and not(FolderPath matches regex @"(?i)\\ProgramData\\Microsoft\\Windows Defender(\\|$)")
+    )
+    or (
+        FileName in~ ("sspicli.dll", "mswsock.dll")
+        and not(
+            FolderPath matches regex @"(?i)^C:\\Windows\\(System32|SysWOW64)(\\[^\\]+)?$"
+            or FolderPath matches regex @"(?i)^C:\\Windows\\WinSxS(\\|$)"
+        )
+    )
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    FolderPath,
+    FileName,
+    SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 3.7: Reflective .NET MachineKey Extraction via AMSI Telemetry
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId)
+// Source Links: Link 4 (0x534c), Link 22 (Soroush reflection APIs)
+// MITRE ATT&CK: T1059.001, T1552.001, T1620
+// FP Tuning: Queries DeviceEvents across MDE AMSI ActionTypes
+//            ("AmsiScriptContent", "AmsiScriptDetection", "ScriptContent")
+//            to catch PowerShell / .NET scripts using NonPublic reflection to read
+//            ValidationKeyInternal, DecryptionKeyInternal, or s_autogenKeys.
+//            Note: DeviceCustomScriptEvents is an Azure Monitor/Sentinel
+//            custom-collection table (not in Defender XDR Advanced Hunting schema)
+//            and is intentionally excluded to preserve pure Defender XDR compatibility.
+//            AMSI ActionType coverage is TenantDependent; run the DeviceEvents
+//            ActionType schema probe in kql/README.md before alerting.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceEvents
+| where Timestamp >= StartTime
+| where ActionType in~ ("AmsiScriptContent", "AmsiScriptDetection", "ScriptContent")
+| where tostring(AdditionalFields) has_any (
+    "ValidationKeyInternal",
+    "DecryptionKeyInternal",
+    "MachineKeyMasterKeyProvider",
+    "AutoGenKeyV4",
+    "GetAutogenKeys",
+    "MachineKeySection"
+)
+    or tostring(AdditionalFields) contains "s_autogenKeys"
+    or tostring(AdditionalFields) contains "System.Web.HttpRuntime"
+    or tostring(AdditionalFields) contains "GetField("
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    InitiatingProcessFileName,
+    InitiatingProcessAccountName,
+    AdditionalFields
+| order by Timestamp desc

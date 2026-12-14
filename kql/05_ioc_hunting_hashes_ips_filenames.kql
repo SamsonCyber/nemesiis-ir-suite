@@ -1,0 +1,683 @@
+// ============================================================================
+// NemesIIS IR Suite - Defender XDR Advanced Hunting KQL Library
+// File: 05_ioc_hunting_hashes_ips_filenames.kql
+// Scope: Consolidated Threat-Intel IoC Hunting (192 Verified Endpoint SHA-256
+//        Hashes, 166 C2 / Staging / Mining Pool / Scanner IPs, 52 C2/Staging
+//        Domain Regex Branches, 5 TdAgent JA3 Reference Hashes, and
+//        High-Signal Malicious Filenames / Wire & CLI Markers)
+// Sources: Link 1 (Blackfish), Link 2 (Huntress Blog & CSV), Link 4 (0x534c),
+//          Link 5 (SOCRadar), Link 10 (PwnDefend), Link 11 (Elastic),
+//          Link 12 (0gtweet), Link 26 (DFIR_Radar), Link 29 (Microsoft / ARTEX),
+//          Link 30 (r3nzsec), #NemIIS Wave 1 & Wave 2 (watchTowr, Lupovis,
+//          WithSecure, TrustedSec, orjanj), Thomas Marcussen
+// ============================================================================
+
+
+// ----------------------------------------------------------------------------
+// Query 5.1: Multi-Table SHA-256 Payload & Webshell Hunt (All 192 Verified Hashes)
+// Classification: Hunting-Only (union across DeviceFileEvents, DeviceProcessEvents,
+//                 DeviceImageLoadEvents)
+// Source Links: Link 1, Link 2, Link 5, Link 11, Link 26, Link 30, #NemIIS Wave 1 & 2
+// MITRE ATT&CK: T1190, T1505.003, T1105, T1486, T1496
+// FP Tuning: SHA-256 matches are high-fidelity. Excludes 36 Kagias encrypted
+//            outer research archive ZIPs, legitimate signed zoom.exe (9783cdd4...),
+//            Hudson Rock Op #2 correlation workspace TSV/log hashes, and truncated
+//            image-only prefixes. Note nxc.exe (NetExec, b42cb4f7...) is a
+//            dual-use offensive tool; confirm authorization. Reference imphash
+//            for Online.dll (Gh0st RAT): b35ac438bde89af18b06d8d4ffcd0b34.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(30d) for broader retro-hunt
+let IocSha256 = dynamic([
+    // Link 1 - Blackfish Stage-2
+    "99e2740d5b3ce0b2d3b72e624530c20a48343333288eee41fa0cdd830abfefd9", // godpotato_loader.exe / NmsLoader
+    "fb603f9e5a3031e03a857e80e410dd78eac34bc43cb0005db73d61b860a1d349", // yk_aio.dll
+    // Link 26 - DFIR_Radar
+    "f55da5a1644f748d0fe6b7ee101a81df3f6c061a6e45d887a31f0a33b3b2cb79", // sync_status.exe (in-memory loader)
+    // Link 2 - Huntress Blog & 20261210_IoC_NemesIIS.csv
+    "65fd3e98119cdbbc9d47e6c521e35f3f382fadad31a3053bc019bdbf57ad687a", // nms_stage.exe
+    "651c19579d6448c72974c71e595fd5053e633a4fbd2cf03d8f6eb1814c51cc08", // payload.dat (ransomware)
+    "f0b037e52231c4e83a0eedac7662ff5dd968239dd24732b560eaecc45f0cc4bd", // project.xml (ransomware MSBuild)
+    "79b3b8b1760bb33a4040d6c4c7d23937492cc8805c0ed0d65bd0e942ebfe633d", // FileEncryptor20.dll (.sorry)
+    "9a8e9d587b570d4074f1c8317b163aa8d0c566efd88f294d9d85bc7776352a28", // GodPotato-NET4.exe (also SOCRadar)
+    "7ae476e5512cfc5a1b8e43047ffd4e9d04b0e5d4ba80db5e1c0f3c99f655ebfe", // FinalNimAgent.exe
+    "1a7e72ba208a6bf250530ff5b7796fda7aa23fb7db9ddcde0f894675b48529c0", // recovery-stage.ps1
+    "1e2d3265e4b6eb47f79a5b0aa7c81e809aece78f302b328054dce44be4e11e96", // Administrator_svc.ps1
+    "904f2ba6d5a4d7d1987170f87d21b6d8c2cb32dc17bb2a3576e168ea2fd6dbb9", // EfsRuntime.cs.gz
+    "90a17fd47fe1042cd86ae32fba8d9a5ccdef6162578d9c384fe534112700fb64", // Invoke-ConPtyShell.ps1
+    "92e0ef107b8f1091b57d552075417d246cb2ece5abef48c85da58d63c4bb7bbd", // x download script
+    "f004643fe2538eae4051661e0a567498d46c81c934bf0e0a8ea2ed454e39cc41", // nw.exe
+    "802d0178d4577b71094561bf590cb682c0fb4fcb8d5797e6ad4c2ade4f23edb9", // 1.ps1
+    "99d8cac47b4375cc521d625fdbb3ef80dd735fb0b698c79b5d43dac1fb974820", // Wolf.aspx (timestomped 2008 mtime)
+    "3759c83512fb5e5012177285393a5ddcc3b221ca426373da997d5dd7dc029adb", // f / s batch script
+    "0d3f761873a729132988c52770e8aa379724e582bf37fc917c07e05bed1a7fa3", // tesst.json
+    "30f1d6969e87afd2412be26dcd1bf2327345a76f718c40bddd5691f6123d28a2", // netsrv.exe
+    "29034afdc04c9ba19b0c14c4f62ac3adecebd161366f4dcb511f170b47bc4faa", // netsrv.exe variant
+    "9b37d451a5ff56a337a5398713326e98b07f70c672e3a1fd642dfc68a016d97b", // agent-windows-stable
+    "5ca0e85ccae777ee3e0ffcf3588bc7fe03229753f4e9e49331426ef7a28c1257", // Aliyun OSS svchost.exe payload
+    "a50d9954c0a50e5804065a8165b18571048160200249766bfa2f75d03c8cb6d0", // svchost.exe miner/malware
+    "a07b4c8cb8c9703ea2a93e02f8e37c18b2c1ded8a01c35061abc8aafd6749636", // Huntress CSV artifact
+    // Link 11 - Elastic Security Labs
+    "b97191ad4bdd5a681304d037e1d09870dca0a82a7c35f98cdc69b3b53c770410", // winhost.exe
+    "42f6ad2519861fa5a4b95ec8bebc6f37c600c6f68acccb1410e0becf990603c7", // zoom.exe / Temp artifact
+    "874821f875cd379afcc8a041aeae03233b1ca38e70ce813f1695253ba9ba3235", // agent.exe / logon32.exe
+    "b42cb4f7c7f085403e2e4fa58df1f5e781807bc13021ea982ba0ecea3e97352f", // nxc.exe (NetExec)
+    "d5046cdc58e9defb778d7c2eda85fcabf03d50dfd8f9cefb3b1f5b03fe1718ec", // D1.exe
+    "d68da6f6700869d5bae41a9df9eb88ae2c6d58fa3ca57f527e7d3ee9e8f83bc8", // C.exe
+    "2f87b0754e7e7dae88e753e29a890d65f0c3edcb6fe688fc97fd8237afb71495", // D4.exe
+    "69c51deecd92d7b1be6436d8fd81c49a6e6a6e4298210cf1dd13331647eb63b1", // D3.exe
+    "359da271d6edf327c626a7048780f8eaa30f4df0564da5d905686b8b4afe4d64", // D2.exe
+    "9f43186ff13c5ff299c1b52b7ba1bfb82f7a48c7cd9620c9d66a58b99a565363", // S2.exe
+    // Link 5 - SOCRadar / LandscapeThreat
+    "162e733b7faacddeb01319ad7a35c05aca5954a2832e1b23aad39ec49f6138b2",
+    "2b7b145985ecffb2c57b965d5fb3efc2fa5f96f2246bdd6226921cf132812117",
+    "32265dba6092b3a07215cf747b4b74b5102c71121dbc517b536d1c8a2dc6e067",
+    "5291c6505d50e3d5797084929f250adddcc36f926bbe1bcf56af46c3bdae513c",
+    "8524fbc0d73e711e69d60c64f1f1b7bef35c986705880643dd4d5e17779e586d",
+    "86c594cadd28bae02a1e24e70b1de54e0858cd0cdc6f54047fba80a5924ed60b",
+    "95b115038debcff42c6fe6cf1a89e4072b3e03f360ef62460cffcf7f5f4bdda7",
+    "b6d9d835f6ea5310e6c4d6766cead7645f87d07ea65050ac0e2ba9f5817321e7",
+    "be02ad3f4d5a213a1e081ed5760cc0f062dc1cd60d259c45cde1b02f3d934bf4",
+    "feddb10673b1a06b53de61fd871c66f13b199244ad3a58686a4d834674837838",
+    // #NemIIS Wave 1 - Kagias / Community Verified Endpoint Payloads & Webshells (91 net-new)
+    "02c0fd66befa3ef31122fa7dcecf43510c1f067e93e43a0427ef98a72bcdecb0",
+    "6949b92235070c9d53afbd7fa8837592207ab4e7942687de3260f504a8817819",
+    "dba6791f415dade18738c9f5211ee8e3397ed601ddff13b65cd9270fe61200ec",
+    "23b12f9cd7a3250d26bd329e4e3691028abf51f9061d9e6e9fc2cda1c7f73432",
+    "671726c4dadf7ed4630f5b68bd3b204e77d0208dc3b4a178994fba35f4c6cc8e",
+    "209bd3b57a87aa2adcfb17ad2d618c570b4a338c7b1b60176f1bd262425920c5",
+    "1d40ff787d0c23b70fd2f2c16c1d863b0579a549ef3a02661d1022db64a6155c",
+    "49802358d111c1e28a9919f50cc3e42f146381ec27bf3135c32035866ff3f377",
+    "475c79bf20db3c9e6d3b6c2ccbce8720b304ef02a6a590012e1b5dc475a1b9db",
+    "6cf67cc4f8db8c5d03f74398a2f07d7f83d281b6efe316a3e25459540cda32f5",
+    "ec17d94799abc46b219f2cbcc46652857d2c5fb95b1434992398752385afdd37",
+    "f7ad94dd80c54168eb486024dd143143543c0e930e4d6789d37b49c3d4088579",
+    "64e12790ce9c2034a88f5ab07bbce5ff7f44a0709e06b908a52df239b0ab8cdb",
+    "a976f0d51770b827dc18a34203d5553d09c95834183e8a614b648ce5f8963e01",
+    "b07817461d31373220bec0465bd35b66c866237ad848152ae99b0f70dbb7fdef",
+    "d9907c8724c76d83253d7d4e24fbcbc6d873d3ecd19787e6747aba3d041a4b0e",
+    "01dd912e28f8012c4aa11a9253285c58886547de8ffe465cea9a041bbc8cecc4",
+    "5ab36c116767eaae53a466fbc2dae7cfd608ed77721f65e83312037fbd57c946",
+    "70845295fef0c8939d1e3ee5700558f5a941b4fb680a1b899063cb0a26904f64",
+    "f83560719a0054cb9911811372d0fcb2d8b3704d30c5503cd0aeeccda3dc6b4b",
+    "958313a5d79f9746dfc993f86b27f14a5b1afde8828c4ce6b1a250317eb2a93e",
+    "0c1abd84493b0f6b8599c643fdfa448c3f48b50035f2df16e09f4d1f803e39b7",
+    "27bb1f59916d8688fa901a66a7b8ab6ed721456cdece7fb2c485db06be60bbfd",
+    "46c447852825f49b87f2334633d5d4473248184424a1ccb85f5eee9483182689",
+    "70d8275a4e3f8b3d99d3b3397d108087e96ac8902cc5eb6a75c05a0ea8ccd87d",
+    "c172cb49d6d903249d222772f912abe5b8f0334d402eb0a7f8011ad4c949a7fe",
+    "fdc48c1d1af08eda61ea3a34151c16d6d15772ea56dbea88567f6201454ec2ad",
+    "6324a862350dda09217a62f19f42fdbcd727d7638c2ddaab42d35b79c74a2be5",
+    "241e5259ce7f12e1b92d8cd6c60496ddd027bbb089955830415a561a1bb1119f",
+    "60db43c2b735e6c9287eb11e2c2127f9873e7868754831e86388af1d76a9ea35",
+    "358484b3cd2d1c737197a8ece8b174d0c4a981154a95dc81aaead02e50c0a5c3",
+    "a7ec1c094397b6c44e12d282254efd2c9e887cc3152a6ff22fd26c252db9b98c",
+    "405b5839743f27d94390017b9c049eb370338f44cf4dc170a717a2d7d5aaa306",
+    "9546cd1caad69b97165ff260f7b779deb39a2834f73bf689e197c4a5b9a2ba85",
+    "848b00a1917641c94c516f7df6f76cd15430067227fdcb8dbefb75645c8f2259",
+    "02e9e5b9a2a42de6e187bb0729368d0fd11682ca4e56be661137acbc9d7f2fe7",
+    "9d7e89002b02d1e235183a0c1956894301475f9094e4e9f65fb56b690d5b31b9",
+    "09b7d4acf3ca2a053f454da4dffbdbf8274702267618d5e5c7e47df431bd57fe",
+    "10c7282e532752ef9914d8d6d3ba4b7ad070a1a212914332c0e9c29f71df2392",
+    "662d062a08f454955ae13557bd74e4dab423104757b03ba206097421e0304349",
+    "7084b5fae414e06cd6f5e04d5793fd84375ae444623d5a3d83ccf2f596905200",
+    "91a28e8c6ebf8ec31e49bb5ce175d81ed1e539dc37b54450f739a551c51b058b",
+    "a0c7332672bf798d43c396d311b9bfc239871206ed0f42333b0abe3f91be36bf",
+    "bca583bd862502c4840108c6f5e545a124972ec302e9a082ed25cbaf2cb5b6eb",
+    "251459d5c4bfc6b27ea7c140fe0a5c89a1169043f1ff8cae59bad1ccc03916bd",
+    "28d236dab1352e46925c2f4a7fa6898ef7011f8e434807616399417be29a48c9",
+    "5a4deeaaf20897c1afa4404d9790db4ca57a81580db090bb0618c3b3152034a4",
+    "8640260dadb3e5531dbb57033da69cf2c5af7351bfd758b34bbcdf5ffcba8fe3",
+    "b54101adc58235c3b58330b9be2a54d1be3081586a3e676114142c27282be515",
+    "6182af5049da253038d9fba57d4c5b9094a6d6c05726bfa34f9badc8331787ef",
+    "75e2ed10afc31d1e88dae2d276aedbe667b41a9105611225c346c32bc453c3c5",
+    "9a7a8e86d7a19914ba8d8694416e01a6a51bbdbb8eaa778897bf1a4a632f226f",
+    "ce1e0d82f14af85fa3a275a0391f77b60ec60aa22ca8cd60b9ab8bb57426ef22",
+    "17e2311b8f60d40100fb4af4bf2593b696dbfea7239153296529c357ee11fa42",
+    "95e220897d59e4f5e2a2c66c5a38d5b9fff5ae3d14fd3e051f949a74193f7808",
+    "070c1897178bd72a8d1be97936d871cfc31168560b18df73451c226fe2afe2e3",
+    "88e93161d166a8ea801c68cb9e9539faf5965e76fd0520b179f3e20ce85641f6",
+    "078ad2c349f6a2c86a0e9298eff890b08396848b0d525d9b9e415196d4e4b453",
+    "eae2c9fb5158fcf58135f32912c6d53cae8ddf8c7022593463630b21a9f82cfe",
+    "f8fdc09c8f71936a0787f50a78dc60c5a4f20f48143ebaff94772dd62358654f",
+    "41896ee19fcf61ba0c0d0b04e27e9bd1742567139f1536b5b460058061bd70b1",
+    "77a30e91d45c03cf6e3ce19c98e0a8ceb2eb5577975a11312a2a9a15c38596ef",
+    "0fdf7b06ac2dc8d08268a83600f0bdf605b20e173b1a35a2f98189526ef0319d",
+    "6437ae016f4c10949e9111609c56390d04cda6adde7080732cf252e52d17f4ca",
+    "6ccebd79320f20f0d1841c7b2661fc55f16be8dcc85e4d9f906fd3bc71def8dd",
+    "725225fe02b687aa341f48fe3314f60e4e32b1e510c58b73da59a4ed54caf856",
+    "7bec02187477fa1531efc89b73b47fb2346930687815a507d4192efa4f002884",
+    "30d8a30a0a9606cf7b4813eed6ed7f7e031b899718f608194a0a90364caeff8f",
+    "ecd9d40e1e5c688c10058c0ca0a08cf1e6678084813683032d29e869341c2f51",
+    "6c8283c90b6068640eb0aa78044111533230bfcc90ba76b66df6e405cc0688e7",
+    "97df43a96db6a2c89d32a77cb11b7e6064bbca55fc604e33eafd613c7b4f2618",
+    "983b5df917cd8df18f1ddc42c2c3c12d19b32b03517728b124fb4fee4de981cf",
+    "56813d5b3e613d332cb471b1a777c111a87cb16bfa568a23b639f7bc16b17666",
+    "1124fd548bb00538ffc65f1f4c90bbf61adee6f029abb3190b52a507576fb943",
+    "bfb26c32a47b6ddd438b9073067353a3b7dc8083402e7cb5b2330ff89fde023d",
+    "d245e274640e14121fed06ae492cae09832a07cf156deb44690796f75e37ba08",
+    "d2fcf28897ddc2137141d838b734664ff7592e03fcd467a433a51cb4976b4fb1",
+    "a7692814db37ec6303d619f95f42d0448986cd588cd896613f4cc2111a983e53",
+    "dffb8d9dabf39a4c7acde03b7874cd697293aaa0526be7363fe3c68e1e72b764",
+    "06976b61abf2984b2640788c1c97b719aa61cd9db54c8d483356d68d39c82511",
+    "283ef4e594e3734351c9a194282f0fde0d33f5858d6fb0c540c96a30fa61af9a",
+    "614d9655e4b4b5378a071b05249325c0458f56c2619e591073320fbbe4570903",
+    "8e096c05848226d78dd348d8a8697ac424314fe5428233576eb0cd1a9cb87304",
+    "ff831846e0d711dd62e52d67d5c227eba485ce13a2ca2e7df43a1afc39830fee",
+    "cbbead3b9a7ca5f38ef307b5d42a08cf5344b64f0a149d629b33a9be7fb484a1",
+    "252e15d1ecbe64f51a634a0ce8903021c7c46ac0cae695f6dd86f298da064541",
+    "2d21e9a8eb5c3ce00c1e24486c2553aedc05797c79b63dd7be259a5f1aa063ef",
+    "74e4899e69fefb32e1655dc637601fbd5b9902cc8e302d437e872017d8ddff09",
+    "8f88e784da8eb0a402c5f4ff9acd384803ed9b6de124f859ffb34863d486c1e4",
+    "6321a8427d5eaca75ebe1ec0ab67f7da5d547c3f06b094a09f15f6bce0d28286",
+    "9a61586b5abb725285689e01c9b068ac8299510fd6cb3307f2634d89ba8cc08e",
+    // #NemIIS Wave 2 - Link 30 (r3nzsec), watchTowr, Lupovis, Talos, SOCRadar (56 net-new)
+    "11bd2c9f9e2397c9a16e0990e4ed2cf0679498fe0fd418a3dfdac60b5c160ee5",
+    "62521ed82230a0ea3b995bd11719521e5bf17abb70f67a94d01fb638ab79ed45",
+    "581a0c3368a327af66becd559c2741d7ef92e9c52ace9526b8f2bc8867e9cb7d",
+    "43acb92c5b662f95037a3fa7cfe5fb321c4907364e120b6e13e2ed42c024bd21",
+    "b4997b6a00218a8294a8e43de523380abcf70da14fe68ea6ee3ff9935fab92fe",
+    "e996fd5dac9ffc8576f342c49ef540c0a313d8cbabe17572c7ebe7c6197a1cea",
+    "0391933f6bfdb120518afdf9821b4400d7a1a8ff3062ebae004714a8c07f3c93",
+    "0e71a911e48a1ffcc9cec9360aec694ecfaab0334ce7a160087b2ddb93b0508e",
+    "88b08f341f2302607cc16f71cb6779b4094d2af693e2837e992e3238250b78c9",
+    "189f357bbd2d63c055e3ecbf2c59a9e8037a68a703fe056de34a7e0b210b0ac6",
+    "66c870377151dd55c26508e949663dec1841185fa13151c58b70ef6ae0bb713e",
+    "58e485b4cec9f6b78ff7956f5caf895a4be458f49f3bf616ac922f8e15d1694b",
+    "10c58333f032cb49dc5762472184b66505cc975b1897056dd27f07eb2d294b2c",
+    "f93c03e96ae19053fd74d169acc4785889d361942afb0dea11de94ae26872476",
+    "87c3415fb09ef45b154ec20a18abdb8a7ee1918ae83f0c9670f5040355bc6429",
+    "2ce7cee27db44244b8c782f6873eecf1027600c5862946ef93a8243f15abd527",
+    "d9fff802b2390e45d803a770a2264a0544945ada52fd0203ef5d55c4ef39a0bc",
+    "54d64779b155cfc8a972ce4ffa35174e48790ada4f862a39aaef402e3b917009",
+    "257d7f44fca6e5b99af399ad4640d3f6eabcbcd3313cafde6ea5bc5d4daf2d90",
+    "78fad8d511290c6a6dfdb94d15e3d7e558b4eeaaf3ad373c4df2d9cb8ae3f9a5",
+    "c1a5c7c09fd05faa94973c9015c195a629c05c9525621826978274c9c210ad0c",
+    "0f56c703e9b7ddeb90646927bac05a5c6d95308c8e13b88e5d4f4b572423e036",
+    "94795fd89366e01bd6ce6471ff27c3782e2e16377a848426cf0b2e6baee9449b",
+    "61c0810a23580cf492a6ba4f7654566108331e7a4134c968c2d6a05261b2d8a1",
+    "cc585d962904351ce1d92195b0fc79034dc3b13144f7c7ff24cd9f768b25e9ef",
+    "aaeb69f93cfbbcb481b50157531d1f8a38fb13723262d49fe3a945361ba5a8b1",
+    "e788f829b1a0141a488afb5f82b94f13035623609ca3b83f0c6985919cd9e83b",
+    "9eaab1c17b7b09aea509cc59904848cf976e80bce66dcb61f650da95d585dd6e",
+    "7c62121218dd9b40e1ff00c91ec606d04d2ac5a0e54d8b8d2480afd7027fc1a7",
+    "c07791ad98993d0422a8ac28bd61cff44181d46d13730dd73159c959126af61b",
+    "78d80338245ecb35c923d473ebec0ceb87beeeec8d1d1664a5ccede37d95140a",
+    "8048bfb0dfc79292a5c5ab2176e1058de4edc64c8f1950611e3b03c008a0b405",
+    "6834da55663dc125add9749f8e25320dd639b4e4d4a21d92b5e0b7bf641036d3",
+    "c84734bffd52a216f5f057b8d860f215d834e2bedd57385e127f30015cf0e1f2",
+    "32ccaf612205bcedef83c7c8ebe42d81a8b0bac1575cc7e415ee3fad2871eafe",
+    "439fe9fdd4348a0ad70a3c796e4628d64650cac33abe83395d28f1dd7b230113",
+    "f95c4e3b5ad0582200e50de8e26dff96b73ee7cd05f81a3c356a8c98e850b6c6",
+    "1c79f157538f790db2de6b58aa8dbc0152320bcb344a510bf94b8b2cb80f6f69",
+    "fd3e82c1f636ce852fef21534957cb618dc28184383268cc8e233639e1b42263",
+    "aec01f4ca72e85a9d78c2e0ad5ef37f0a6f201d9c9dcef265971a890cd41653b",
+    "ddb79c165a61345d31f83f60bbd0cc427fc07fdd3f97c1f8276aeb8cacec154c",
+    "c48cf8d63448ec331dcc896fcb20279cc726eb953e2b3bc5b7e4d22f49202793",
+    "8217f4ada53b10e34de0562bdff2f83c3828c93f877700ed98e941a44214f611",
+    "ddc99bfaa1b4ab211a6994ed342cd71104caa21a263d1dd2d73fb5f90387e812",
+    "5866f75eeba6aece778c04d0517264515d7cdb9c1add0dc5bfd27db1eb1aba06",
+    "b67e9477a0abebe0d9eafdb295c6f085dd8f003f368c138e5529f9e3e728ec6a",
+    "ba135902eab767b17147f7b6352febb81ea40b624b1e7d89d82a86cb29a89f25",
+    "1f9c4147e4f47efd381759bed6b84b9d058936a0e2d07846f3264837cc1d5b0f",
+    "c41c842d9797efa7f26197b5c878f4eaad740f32ec482c0822578a3b8f36c112",
+    "1f017b6c26ffc10fc4dba80fd1156573d280c58bcb1f618a47a5f5c4b6eee6e2",
+    "66b1bb67e80b9db55f091d56f42c6e4b3c6886e928cb12a9e1f98730756c1c3a",
+    "3942c2478e7505d4bf14cbd6d7950ae80eca21d4e074137fa564f769993391ec",
+    "3268f269371a81dbdce8c4eedffd8817c1ec2eadec9ba4ab043cb779c2f8a5d2",
+    "b20f39fc00d242e706b6c30367ad811c676e0575050a4ec2f30104b696944b49",
+    "f35d2a1468370ecc8700cca8f11d5dfd5390bed98c7cd4b0b8373f6aef3cfee2",
+    "304c528554cbe9dc262dd40cd8d1c8aeaa7fcfc748f456ea5dd86f13e7c91dd1"
+]);
+union
+(
+    DeviceFileEvents
+    | where Timestamp >= StartTime
+    | where tolower(SHA256) in (IocSha256)
+    | extend SourceTable = "DeviceFileEvents"
+    | project Timestamp, DeviceId, DeviceName, ReportId, SourceTable, ActionType,
+        FolderPath, FileName, SHA256, ProcessCommandLine = "",
+        InitiatingProcessFileName, InitiatingProcessCommandLine
+),
+(
+    DeviceProcessEvents
+    | where Timestamp >= StartTime
+    | where tolower(SHA256) in (IocSha256) or tolower(InitiatingProcessSHA256) in (IocSha256)
+    | extend SourceTable = "DeviceProcessEvents"
+    | project Timestamp, DeviceId, DeviceName, ReportId, SourceTable, ActionType,
+        FolderPath, FileName, SHA256, ProcessCommandLine,
+        InitiatingProcessFileName, InitiatingProcessCommandLine
+),
+(
+    DeviceImageLoadEvents
+    | where Timestamp >= StartTime
+    | where tolower(SHA256) in (IocSha256)
+    | extend SourceTable = "DeviceImageLoadEvents"
+    | project Timestamp, DeviceId, DeviceName, ReportId, SourceTable, ActionType,
+        FolderPath, FileName, SHA256, ProcessCommandLine = "",
+        InitiatingProcessFileName, InitiatingProcessCommandLine
+)
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 5.2: Single-Table SHA-256 File IoC Detection (All 192 Hashes, NRT-Ready)
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 for Continuous NRT remove comments and Timestamp filter)
+// Source Links: Link 1, Link 2, Link 5, Link 11, Link 26, Link 30, #NemIIS Wave 1 & 2
+// MITRE ATT&CK: T1190, T1505.003, T1105, T1486, T1496
+// FP Tuning: Single-table DeviceFileEvents extraction of Query 5.1 for Custom
+//            Detections. Excludes Kagias research ZIPs, legitimate zoom.exe,
+//            and Hudson Rock correlation workspace files. For native blocking/
+//            alerting on PEs, also import PE hashes into MDE Indicators.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+let IocSha256 = dynamic([
+    "99e2740d5b3ce0b2d3b72e624530c20a48343333288eee41fa0cdd830abfefd9",
+    "fb603f9e5a3031e03a857e80e410dd78eac34bc43cb0005db73d61b860a1d349",
+    "f55da5a1644f748d0fe6b7ee101a81df3f6c061a6e45d887a31f0a33b3b2cb79",
+    "65fd3e98119cdbbc9d47e6c521e35f3f382fadad31a3053bc019bdbf57ad687a",
+    "651c19579d6448c72974c71e595fd5053e633a4fbd2cf03d8f6eb1814c51cc08",
+    "f0b037e52231c4e83a0eedac7662ff5dd968239dd24732b560eaecc45f0cc4bd",
+    "79b3b8b1760bb33a4040d6c4c7d23937492cc8805c0ed0d65bd0e942ebfe633d",
+    "9a8e9d587b570d4074f1c8317b163aa8d0c566efd88f294d9d85bc7776352a28",
+    "7ae476e5512cfc5a1b8e43047ffd4e9d04b0e5d4ba80db5e1c0f3c99f655ebfe",
+    "1a7e72ba208a6bf250530ff5b7796fda7aa23fb7db9ddcde0f894675b48529c0",
+    "1e2d3265e4b6eb47f79a5b0aa7c81e809aece78f302b328054dce44be4e11e96",
+    "904f2ba6d5a4d7d1987170f87d21b6d8c2cb32dc17bb2a3576e168ea2fd6dbb9",
+    "90a17fd47fe1042cd86ae32fba8d9a5ccdef6162578d9c384fe534112700fb64",
+    "92e0ef107b8f1091b57d552075417d246cb2ece5abef48c85da58d63c4bb7bbd",
+    "f004643fe2538eae4051661e0a567498d46c81c934bf0e0a8ea2ed454e39cc41",
+    "802d0178d4577b71094561bf590cb682c0fb4fcb8d5797e6ad4c2ade4f23edb9",
+    "99d8cac47b4375cc521d625fdbb3ef80dd735fb0b698c79b5d43dac1fb974820",
+    "3759c83512fb5e5012177285393a5ddcc3b221ca426373da997d5dd7dc029adb",
+    "0d3f761873a729132988c52770e8aa379724e582bf37fc917c07e05bed1a7fa3",
+    "30f1d6969e87afd2412be26dcd1bf2327345a76f718c40bddd5691f6123d28a2",
+    "29034afdc04c9ba19b0c14c4f62ac3adecebd161366f4dcb511f170b47bc4faa",
+    "9b37d451a5ff56a337a5398713326e98b07f70c672e3a1fd642dfc68a016d97b",
+    "5ca0e85ccae777ee3e0ffcf3588bc7fe03229753f4e9e49331426ef7a28c1257",
+    "a50d9954c0a50e5804065a8165b18571048160200249766bfa2f75d03c8cb6d0",
+    "a07b4c8cb8c9703ea2a93e02f8e37c18b2c1ded8a01c35061abc8aafd6749636",
+    "b97191ad4bdd5a681304d037e1d09870dca0a82a7c35f98cdc69b3b53c770410",
+    "42f6ad2519861fa5a4b95ec8bebc6f37c600c6f68acccb1410e0becf990603c7",
+    "874821f875cd379afcc8a041aeae03233b1ca38e70ce813f1695253ba9ba3235",
+    "b42cb4f7c7f085403e2e4fa58df1f5e781807bc13021ea982ba0ecea3e97352f",
+    "d5046cdc58e9defb778d7c2eda85fcabf03d50dfd8f9cefb3b1f5b03fe1718ec",
+    "d68da6f6700869d5bae41a9df9eb88ae2c6d58fa3ca57f527e7d3ee9e8f83bc8",
+    "2f87b0754e7e7dae88e753e29a890d65f0c3edcb6fe688fc97fd8237afb71495",
+    "69c51deecd92d7b1be6436d8fd81c49a6e6a6e4298210cf1dd13331647eb63b1",
+    "359da271d6edf327c626a7048780f8eaa30f4df0564da5d905686b8b4afe4d64",
+    "9f43186ff13c5ff299c1b52b7ba1bfb82f7a48c7cd9620c9d66a58b99a565363",
+    "162e733b7faacddeb01319ad7a35c05aca5954a2832e1b23aad39ec49f6138b2",
+    "2b7b145985ecffb2c57b965d5fb3efc2fa5f96f2246bdd6226921cf132812117",
+    "32265dba6092b3a07215cf747b4b74b5102c71121dbc517b536d1c8a2dc6e067",
+    "5291c6505d50e3d5797084929f250adddcc36f926bbe1bcf56af46c3bdae513c",
+    "8524fbc0d73e711e69d60c64f1f1b7bef35c986705880643dd4d5e17779e586d",
+    "86c594cadd28bae02a1e24e70b1de54e0858cd0cdc6f54047fba80a5924ed60b",
+    "95b115038debcff42c6fe6cf1a89e4072b3e03f360ef62460cffcf7f5f4bdda7",
+    "b6d9d835f6ea5310e6c4d6766cead7645f87d07ea65050ac0e2ba9f5817321e7",
+    "be02ad3f4d5a213a1e081ed5760cc0f062dc1cd60d259c45cde1b02f3d934bf4",
+    "feddb10673b1a06b53de61fd871c66f13b199244ad3a58686a4d834674837838",
+    // #NemIIS Wave 1 (91 net-new endpoint hashes)
+    "02c0fd66befa3ef31122fa7dcecf43510c1f067e93e43a0427ef98a72bcdecb0",
+    "6949b92235070c9d53afbd7fa8837592207ab4e7942687de3260f504a8817819",
+    "dba6791f415dade18738c9f5211ee8e3397ed601ddff13b65cd9270fe61200ec",
+    "23b12f9cd7a3250d26bd329e4e3691028abf51f9061d9e6e9fc2cda1c7f73432",
+    "671726c4dadf7ed4630f5b68bd3b204e77d0208dc3b4a178994fba35f4c6cc8e",
+    "209bd3b57a87aa2adcfb17ad2d618c570b4a338c7b1b60176f1bd262425920c5",
+    "1d40ff787d0c23b70fd2f2c16c1d863b0579a549ef3a02661d1022db64a6155c",
+    "49802358d111c1e28a9919f50cc3e42f146381ec27bf3135c32035866ff3f377",
+    "475c79bf20db3c9e6d3b6c2ccbce8720b304ef02a6a590012e1b5dc475a1b9db",
+    "6cf67cc4f8db8c5d03f74398a2f07d7f83d281b6efe316a3e25459540cda32f5",
+    "ec17d94799abc46b219f2cbcc46652857d2c5fb95b1434992398752385afdd37",
+    "f7ad94dd80c54168eb486024dd143143543c0e930e4d6789d37b49c3d4088579",
+    "64e12790ce9c2034a88f5ab07bbce5ff7f44a0709e06b908a52df239b0ab8cdb",
+    "a976f0d51770b827dc18a34203d5553d09c95834183e8a614b648ce5f8963e01",
+    "b07817461d31373220bec0465bd35b66c866237ad848152ae99b0f70dbb7fdef",
+    "d9907c8724c76d83253d7d4e24fbcbc6d873d3ecd19787e6747aba3d041a4b0e",
+    "01dd912e28f8012c4aa11a9253285c58886547de8ffe465cea9a041bbc8cecc4",
+    "5ab36c116767eaae53a466fbc2dae7cfd608ed77721f65e83312037fbd57c946",
+    "70845295fef0c8939d1e3ee5700558f5a941b4fb680a1b899063cb0a26904f64",
+    "f83560719a0054cb9911811372d0fcb2d8b3704d30c5503cd0aeeccda3dc6b4b",
+    "958313a5d79f9746dfc993f86b27f14a5b1afde8828c4ce6b1a250317eb2a93e",
+    "0c1abd84493b0f6b8599c643fdfa448c3f48b50035f2df16e09f4d1f803e39b7",
+    "27bb1f59916d8688fa901a66a7b8ab6ed721456cdece7fb2c485db06be60bbfd",
+    "46c447852825f49b87f2334633d5d4473248184424a1ccb85f5eee9483182689",
+    "70d8275a4e3f8b3d99d3b3397d108087e96ac8902cc5eb6a75c05a0ea8ccd87d",
+    "c172cb49d6d903249d222772f912abe5b8f0334d402eb0a7f8011ad4c949a7fe",
+    "fdc48c1d1af08eda61ea3a34151c16d6d15772ea56dbea88567f6201454ec2ad",
+    "6324a862350dda09217a62f19f42fdbcd727d7638c2ddaab42d35b79c74a2be5",
+    "241e5259ce7f12e1b92d8cd6c60496ddd027bbb089955830415a561a1bb1119f",
+    "60db43c2b735e6c9287eb11e2c2127f9873e7868754831e86388af1d76a9ea35",
+    "358484b3cd2d1c737197a8ece8b174d0c4a981154a95dc81aaead02e50c0a5c3",
+    "a7ec1c094397b6c44e12d282254efd2c9e887cc3152a6ff22fd26c252db9b98c",
+    "405b5839743f27d94390017b9c049eb370338f44cf4dc170a717a2d7d5aaa306",
+    "9546cd1caad69b97165ff260f7b779deb39a2834f73bf689e197c4a5b9a2ba85",
+    "848b00a1917641c94c516f7df6f76cd15430067227fdcb8dbefb75645c8f2259",
+    "02e9e5b9a2a42de6e187bb0729368d0fd11682ca4e56be661137acbc9d7f2fe7",
+    "9d7e89002b02d1e235183a0c1956894301475f9094e4e9f65fb56b690d5b31b9",
+    "09b7d4acf3ca2a053f454da4dffbdbf8274702267618d5e5c7e47df431bd57fe",
+    "10c7282e532752ef9914d8d6d3ba4b7ad070a1a212914332c0e9c29f71df2392",
+    "662d062a08f454955ae13557bd74e4dab423104757b03ba206097421e0304349",
+    "7084b5fae414e06cd6f5e04d5793fd84375ae444623d5a3d83ccf2f596905200",
+    "91a28e8c6ebf8ec31e49bb5ce175d81ed1e539dc37b54450f739a551c51b058b",
+    "a0c7332672bf798d43c396d311b9bfc239871206ed0f42333b0abe3f91be36bf",
+    "bca583bd862502c4840108c6f5e545a124972ec302e9a082ed25cbaf2cb5b6eb",
+    "251459d5c4bfc6b27ea7c140fe0a5c89a1169043f1ff8cae59bad1ccc03916bd",
+    "28d236dab1352e46925c2f4a7fa6898ef7011f8e434807616399417be29a48c9",
+    "5a4deeaaf20897c1afa4404d9790db4ca57a81580db090bb0618c3b3152034a4",
+    "8640260dadb3e5531dbb57033da69cf2c5af7351bfd758b34bbcdf5ffcba8fe3",
+    "b54101adc58235c3b58330b9be2a54d1be3081586a3e676114142c27282be515",
+    "6182af5049da253038d9fba57d4c5b9094a6d6c05726bfa34f9badc8331787ef",
+    "75e2ed10afc31d1e88dae2d276aedbe667b41a9105611225c346c32bc453c3c5",
+    "9a7a8e86d7a19914ba8d8694416e01a6a51bbdbb8eaa778897bf1a4a632f226f",
+    "ce1e0d82f14af85fa3a275a0391f77b60ec60aa22ca8cd60b9ab8bb57426ef22",
+    "17e2311b8f60d40100fb4af4bf2593b696dbfea7239153296529c357ee11fa42",
+    "95e220897d59e4f5e2a2c66c5a38d5b9fff5ae3d14fd3e051f949a74193f7808",
+    "070c1897178bd72a8d1be97936d871cfc31168560b18df73451c226fe2afe2e3",
+    "88e93161d166a8ea801c68cb9e9539faf5965e76fd0520b179f3e20ce85641f6",
+    "078ad2c349f6a2c86a0e9298eff890b08396848b0d525d9b9e415196d4e4b453",
+    "eae2c9fb5158fcf58135f32912c6d53cae8ddf8c7022593463630b21a9f82cfe",
+    "f8fdc09c8f71936a0787f50a78dc60c5a4f20f48143ebaff94772dd62358654f",
+    "41896ee19fcf61ba0c0d0b04e27e9bd1742567139f1536b5b460058061bd70b1",
+    "77a30e91d45c03cf6e3ce19c98e0a8ceb2eb5577975a11312a2a9a15c38596ef",
+    "0fdf7b06ac2dc8d08268a83600f0bdf605b20e173b1a35a2f98189526ef0319d",
+    "6437ae016f4c10949e9111609c56390d04cda6adde7080732cf252e52d17f4ca",
+    "6ccebd79320f20f0d1841c7b2661fc55f16be8dcc85e4d9f906fd3bc71def8dd",
+    "725225fe02b687aa341f48fe3314f60e4e32b1e510c58b73da59a4ed54caf856",
+    "7bec02187477fa1531efc89b73b47fb2346930687815a507d4192efa4f002884",
+    "30d8a30a0a9606cf7b4813eed6ed7f7e031b899718f608194a0a90364caeff8f",
+    "ecd9d40e1e5c688c10058c0ca0a08cf1e6678084813683032d29e869341c2f51",
+    "6c8283c90b6068640eb0aa78044111533230bfcc90ba76b66df6e405cc0688e7",
+    "97df43a96db6a2c89d32a77cb11b7e6064bbca55fc604e33eafd613c7b4f2618",
+    "983b5df917cd8df18f1ddc42c2c3c12d19b32b03517728b124fb4fee4de981cf",
+    "56813d5b3e613d332cb471b1a777c111a87cb16bfa568a23b639f7bc16b17666",
+    "1124fd548bb00538ffc65f1f4c90bbf61adee6f029abb3190b52a507576fb943",
+    "bfb26c32a47b6ddd438b9073067353a3b7dc8083402e7cb5b2330ff89fde023d",
+    "d245e274640e14121fed06ae492cae09832a07cf156deb44690796f75e37ba08",
+    "d2fcf28897ddc2137141d838b734664ff7592e03fcd467a433a51cb4976b4fb1",
+    "a7692814db37ec6303d619f95f42d0448986cd588cd896613f4cc2111a983e53",
+    "dffb8d9dabf39a4c7acde03b7874cd697293aaa0526be7363fe3c68e1e72b764",
+    "06976b61abf2984b2640788c1c97b719aa61cd9db54c8d483356d68d39c82511",
+    "283ef4e594e3734351c9a194282f0fde0d33f5858d6fb0c540c96a30fa61af9a",
+    "614d9655e4b4b5378a071b05249325c0458f56c2619e591073320fbbe4570903",
+    "8e096c05848226d78dd348d8a8697ac424314fe5428233576eb0cd1a9cb87304",
+    "ff831846e0d711dd62e52d67d5c227eba485ce13a2ca2e7df43a1afc39830fee",
+    "cbbead3b9a7ca5f38ef307b5d42a08cf5344b64f0a149d629b33a9be7fb484a1",
+    "252e15d1ecbe64f51a634a0ce8903021c7c46ac0cae695f6dd86f298da064541",
+    "2d21e9a8eb5c3ce00c1e24486c2553aedc05797c79b63dd7be259a5f1aa063ef",
+    "74e4899e69fefb32e1655dc637601fbd5b9902cc8e302d437e872017d8ddff09",
+    "8f88e784da8eb0a402c5f4ff9acd384803ed9b6de124f859ffb34863d486c1e4",
+    "6321a8427d5eaca75ebe1ec0ab67f7da5d547c3f06b094a09f15f6bce0d28286",
+    "9a61586b5abb725285689e01c9b068ac8299510fd6cb3307f2634d89ba8cc08e",
+    // #NemIIS Wave 2 (56 net-new endpoint hashes)
+    "11bd2c9f9e2397c9a16e0990e4ed2cf0679498fe0fd418a3dfdac60b5c160ee5",
+    "62521ed82230a0ea3b995bd11719521e5bf17abb70f67a94d01fb638ab79ed45",
+    "581a0c3368a327af66becd559c2741d7ef92e9c52ace9526b8f2bc8867e9cb7d",
+    "43acb92c5b662f95037a3fa7cfe5fb321c4907364e120b6e13e2ed42c024bd21",
+    "b4997b6a00218a8294a8e43de523380abcf70da14fe68ea6ee3ff9935fab92fe",
+    "e996fd5dac9ffc8576f342c49ef540c0a313d8cbabe17572c7ebe7c6197a1cea",
+    "0391933f6bfdb120518afdf9821b4400d7a1a8ff3062ebae004714a8c07f3c93",
+    "0e71a911e48a1ffcc9cec9360aec694ecfaab0334ce7a160087b2ddb93b0508e",
+    "88b08f341f2302607cc16f71cb6779b4094d2af693e2837e992e3238250b78c9",
+    "189f357bbd2d63c055e3ecbf2c59a9e8037a68a703fe056de34a7e0b210b0ac6",
+    "66c870377151dd55c26508e949663dec1841185fa13151c58b70ef6ae0bb713e",
+    "58e485b4cec9f6b78ff7956f5caf895a4be458f49f3bf616ac922f8e15d1694b",
+    "10c58333f032cb49dc5762472184b66505cc975b1897056dd27f07eb2d294b2c",
+    "f93c03e96ae19053fd74d169acc4785889d361942afb0dea11de94ae26872476",
+    "87c3415fb09ef45b154ec20a18abdb8a7ee1918ae83f0c9670f5040355bc6429",
+    "2ce7cee27db44244b8c782f6873eecf1027600c5862946ef93a8243f15abd527",
+    "d9fff802b2390e45d803a770a2264a0544945ada52fd0203ef5d55c4ef39a0bc",
+    "54d64779b155cfc8a972ce4ffa35174e48790ada4f862a39aaef402e3b917009",
+    "257d7f44fca6e5b99af399ad4640d3f6eabcbcd3313cafde6ea5bc5d4daf2d90",
+    "78fad8d511290c6a6dfdb94d15e3d7e558b4eeaaf3ad373c4df2d9cb8ae3f9a5",
+    "c1a5c7c09fd05faa94973c9015c195a629c05c9525621826978274c9c210ad0c",
+    "0f56c703e9b7ddeb90646927bac05a5c6d95308c8e13b88e5d4f4b572423e036",
+    "94795fd89366e01bd6ce6471ff27c3782e2e16377a848426cf0b2e6baee9449b",
+    "61c0810a23580cf492a6ba4f7654566108331e7a4134c968c2d6a05261b2d8a1",
+    "cc585d962904351ce1d92195b0fc79034dc3b13144f7c7ff24cd9f768b25e9ef",
+    "aaeb69f93cfbbcb481b50157531d1f8a38fb13723262d49fe3a945361ba5a8b1",
+    "e788f829b1a0141a488afb5f82b94f13035623609ca3b83f0c6985919cd9e83b",
+    "9eaab1c17b7b09aea509cc59904848cf976e80bce66dcb61f650da95d585dd6e",
+    "7c62121218dd9b40e1ff00c91ec606d04d2ac5a0e54d8b8d2480afd7027fc1a7",
+    "c07791ad98993d0422a8ac28bd61cff44181d46d13730dd73159c959126af61b",
+    "78d80338245ecb35c923d473ebec0ceb87beeeec8d1d1664a5ccede37d95140a",
+    "8048bfb0dfc79292a5c5ab2176e1058de4edc64c8f1950611e3b03c008a0b405",
+    "6834da55663dc125add9749f8e25320dd639b4e4d4a21d92b5e0b7bf641036d3",
+    "c84734bffd52a216f5f057b8d860f215d834e2bedd57385e127f30015cf0e1f2",
+    "32ccaf612205bcedef83c7c8ebe42d81a8b0bac1575cc7e415ee3fad2871eafe",
+    "439fe9fdd4348a0ad70a3c796e4628d64650cac33abe83395d28f1dd7b230113",
+    "f95c4e3b5ad0582200e50de8e26dff96b73ee7cd05f81a3c356a8c98e850b6c6",
+    "1c79f157538f790db2de6b58aa8dbc0152320bcb344a510bf94b8b2cb80f6f69",
+    "fd3e82c1f636ce852fef21534957cb618dc28184383268cc8e233639e1b42263",
+    "aec01f4ca72e85a9d78c2e0ad5ef37f0a6f201d9c9dcef265971a890cd41653b",
+    "ddb79c165a61345d31f83f60bbd0cc427fc07fdd3f97c1f8276aeb8cacec154c",
+    "c48cf8d63448ec331dcc896fcb20279cc726eb953e2b3bc5b7e4d22f49202793",
+    "8217f4ada53b10e34de0562bdff2f83c3828c93f877700ed98e941a44214f611",
+    "ddc99bfaa1b4ab211a6994ed342cd71104caa21a263d1dd2d73fb5f90387e812",
+    "5866f75eeba6aece778c04d0517264515d7cdb9c1add0dc5bfd27db1eb1aba06",
+    "b67e9477a0abebe0d9eafdb295c6f085dd8f003f368c138e5529f9e3e728ec6a",
+    "ba135902eab767b17147f7b6352febb81ea40b624b1e7d89d82a86cb29a89f25",
+    "1f9c4147e4f47efd381759bed6b84b9d058936a0e2d07846f3264837cc1d5b0f",
+    "c41c842d9797efa7f26197b5c878f4eaad740f32ec482c0822578a3b8f36c112",
+    "1f017b6c26ffc10fc4dba80fd1156573d280c58bcb1f618a47a5f5c4b6eee6e2",
+    "66b1bb67e80b9db55f091d56f42c6e4b3c6886e928cb12a9e1f98730756c1c3a",
+    "3942c2478e7505d4bf14cbd6d7950ae80eca21d4e074137fa564f769993391ec",
+    "3268f269371a81dbdce8c4eedffd8817c1ec2eadec9ba4ab043cb779c2f8a5d2",
+    "b20f39fc00d242e706b6c30367ad811c676e0575050a4ec2f30104b696944b49",
+    "f35d2a1468370ecc8700cca8f11d5dfd5390bed98c7cd4b0b8373f6aef3cfee2",
+    "304c528554cbe9dc262dd40cd8d1c8aeaa7fcfc748f456ea5dd86f13e7c91dd1"
+]);
+DeviceFileEvents
+| where Timestamp >= StartTime
+| where tolower(SHA256) in (IocSha256)
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ActionType,
+    FolderPath,
+    FileName,
+    SHA256,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 5.3: Network C2, Staging, Mining Pool & Historical Scanner IoC Hunt
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 recommend filtering ThreatIntelConfidence != "HistoricalScannerIP"
+//                 before enabling automated isolation in Custom Detection)
+// Source Links: Link 1 (Blackfish), Link 2 (Huntress CSV), Link 5 (SOCRadar),
+//               Link 10 (PwnDefend), Link 11 (Elastic), Link 12 (0gtweet),
+//               Link 30 (r3nzsec), #NemIIS Wave 1 & 2, Thomas Marcussen
+// MITRE ATT&CK: T1071.001, T1105, T1496, T1595
+// FP Tuning: Reconciled with Invoke-NemesIISTriage.ps1 IOC sets plus Wave 1 & 2
+//            IPs/domains. Separates 110 high-confidence C2/miner/staging IPs &
+//            52 boundary-anchored domain regex branches from 4 Field Effect Dec 9-10
+//            IPs (Marcussen), 9 SOCRadar IPs, and 43 historical scanner/shared-proxy
+//            IPs (PwnDefend, 0gtweet, PrevidianCyber, Link 30, Lupovis, HoneyLabs,
+//            and Cloudflare shared WARP/CDN IP 104.28.248.88).
+//            Differentiates outbound connections (High_OutboundC2OrStaging) from
+//            InboundConnectionAccepted (Medium_InboundFromC2IP / Low_InboundScannerIP).
+//            Recommend filtering ThreatIntelConfidence == "High_OutboundC2OrStaging"
+//            before enabling automated device isolation. Excludes watchtowr.com
+//            and discarded fake-PoC ngrok noise. Note on HTTPS (RemotePort 443):
+//            DeviceNetworkEvents.RemoteUrl often logs SNI hostname only without URI
+//            path, so the 3 path-bearing URL branches (filebin.net/nemesiis2026,
+//            un.info.np/users/app_protected_files, alphaprod.s3.../AWS/...) match
+//            primarily over HTTP or full-URL proxy logs.
+//            Proxy/Zeek TLS Reference - TdAgent JA3 hashes (not native in MDE
+//            DeviceNetworkEvents): 89164101a5142b1c20ef73f6cb38fb08,
+//            564b35fb5651342437f257b249f306b6, c12f54a3f91dc7bafd92cb59fe009a35,
+//            3b5074b1b5d032e5620f69f9f700ff0e, 859c9072d8db898ea730e04b698a5f2f.
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(30d) for retro-hunt
+let C2AndStagingIPs = dynamic([
+    // Blackfish yk_aio.dll TLS XMRig pools (Link 1)
+    "141.5.106.191", "104.167.241.131", "47.84.15.227", "210.91.119.144",
+    // Huntress C2 / staging / miners (Link 2)
+    "198.211.104.54", "194.36.178.241", "193.239.166.54", "129.226.91.205",
+    "38.102.85.181", "45.39.198.18", "45.86.68.64", "104.243.43.115",
+    "132.243.175.158", "134.255.225.217", "149.56.17.168", "180.71.194.241",
+    "38.242.137.130", "59.96.60.100", "172.105.169.125",
+    // Elastic C2 / staging (Link 11)
+    "182.255.88.100", "177.231.251.14", "130.12.182.25", "186.240.199.73",
+    "69.48.229.90", "144.208.127.163", "162.35.108.23", "2.57.122.129",
+    "149.104.111.71", "149.104.111.81",
+    // #NemIIS Wave 1 - Kagias / Community Verified C2, Relay & Staging IPs (49 net-new)
+    "38.33.137.165", "38.33.137.163", "38.33.137.145", "38.33.129.162",
+    "38.33.135.99", "144.31.6.10", "172.245.80.44", "38.76.210.37",
+    "198.200.58.21", "141.95.72.59", "15.235.234.199", "179.43.140.215",
+    "45.3.54.103", "65.111.26.133", "5.253.57.10", "79.133.42.141",
+    "168.144.137.247", "112.25.169.110", "45.12.53.205",
+    "149.28.144.228", "89.40.145.75", "135.148.169.50", "132.243.219.70",
+    "91.121.223.40", "91.92.43.233", "89.180.86.231", "149.104.83.63",
+    "107.189.10.95", "212.83.162.37", "104.223.123.137", "87.118.88.159",
+    "132.243.166.7", "154.66.106.155", "130.94.109.54", "149.71.98.81",
+    "177.72.161.228", "193.143.1.163", "91.215.85.158", "68.164.5.179",
+    "130.94.37.220", "186.190.215.154", "106.54.13.23", "39.109.109.18",
+    "47.97.197.89", "113.44.130.39", "115.231.176.128", "200.125.32.10",
+    "102.220.160.82",
+    // #NemIIS Wave 2 - Link 30 (r3nzsec), watchTowr, Lupovis, WithSecure C2 / Payload / Pool IPs (33 net-new + 146.19.69.62 promoted)
+    "194.60.201.40", "43.240.222.129", "198.13.159.41", "154.201.91.13",
+    "51.79.162.49", "167.104.103.8", "143.198.171.155", "64.225.113.131",
+    "176.65.149.159", "176.65.148.91", "206.187.203.9", "77.239.124.139",
+    "179.43.183.154", "197.255.224.29", "191.101.130.216", "156.246.93.111",
+    "143.246.58.21", "34.217.81.224", "98.83.120.7", "170.39.193.185",
+    "146.19.69.62", "103.85.20.214", "156.229.27.131", "158.247.202.78",
+    "9.247.136.111", "92.44.163.16", "200.125.32.102", "203.91.76.102",
+    "151.243.18.14", "43.165.186.129", "211.101.239.28", "70.34.206.199",
+    "64.83.17.253"
+]);
+let FieldEffectExploitOrStagingIPs = dynamic([
+    // Field Effect Dec 9-10, 2026 (via Thomas Marcussen; mixed exploit source & staging)
+    "23.166.88.6", "38.114.120.119", "45.248.9.172", "179.43.175.22"
+]);
+let SocRadarActorOrScannerIPs = dynamic([
+    // SOCRadar (Link 5) - aligned with Invoke-NemesIISTriage.ps1 ScannerIpSet
+    "103.124.107.147", "138.68.41.165", "167.104.97.64", "168.144.139.48",
+    "198.211.100.122", "47.111.107.38", "47.97.105.84", "85.155.149.11", "89.117.1.152"
+]);
+let HistoricalScannerIPs = dynamic([
+    // PwnDefend 48h honeypot (Link 10)
+    "34.80.75.158", "72.60.114.212", "23.227.203.213", "80.66.66.66",
+    // 0gtweet winsxs IIS log hits (Link 12; 146.19.69.62 promoted to C2AndStagingIPs)
+    "195.187.53.122", "202.79.161.61", "167.86.122.185", "70.34.254.219",
+    "103.47.145.180", "46.19.138.202", "86.156.92.217", "80.1.236.228",
+    "206.212.255.108", "41.135.68.225", "158.101.73.70", "130.94.11.249",
+    "149.102.235.41", "107.189.14.87", "107.174.228.78", "216.108.228.39",
+    "107.175.172.60", "192.252.180.116", "172.245.89.35",
+    // #NemIIS Wave 1 - PrevidianCyber Dec 2026 exploit / scanner IPs
+    "192.236.152.52", "23.95.230.28", "188.253.112.109", "47.103.211.180", "69.48.229.121",
+    // #NemIIS Wave 2 - Link 30 (r3nzsec), Lupovis, HoneyLabs exploit source IPs (14 net-new)
+    // plus shared Cloudflare WARP/CDN proxy IP (104.28.248.88) moved from high-confidence tier
+    "1.15.245.10", "168.93.198.19", "74.255.67.50", "85.155.14.17",
+    "45.138.12.45", "107.172.10.154", "152.42.129.76", "20.127.97.15",
+    "34.147.234.65", "189.24.66.66", "45.67.86.85", "179.236.99.85",
+    "150.241.246.7", "95.135.181.100", "104.28.248.88"
+]);
+let DomainPattern = @"(?i)(^|://|\.)(kaquanhao\.oss-cn-hongkong\.aliyuncs\.com|c05\.45-39-198-18\.sslip\.io|td-pool-01\.f1push-eino\.workers\.dev|pub-9156483da38d45109355f96a7ae12cc1\.r2\.dev|localaiphotoshop\.com|near-copper-alligator\.myfilebase\.com|xmr-eu1\.nanopool\.org|moneroocean\.stream|179\.43\.175\.22\.nip\.io|888317\.xyz|docushare\.b-cdn\.net|filebin\.net/nemesiis2026|un\.info\.np/users/app_protected_files|neme\.excellentboy\.xyz|123872\.xyz|relay\.coral-86\.eu\.org|plexmex1bcd\.tech|gitlabresource\.com|i\.vietnam852\.com|ftp\.vietnam852\.com|ssl\.aaaaaaaa\.cyou|recorde\.nameresolve\.online|hxbdoor\.one|downlsrv\.com|geo\.plainupdate\.com|ultimatesoft\.net|2oc\.contentkeeper\.io|r87\.me|greedycat\.oss-cn-hongkong\.aliyuncs\.com|xchat-cdn\.oss-accelerate\.aliyuncs\.com|nemesis-relay\.infraestrutura-dab\.workers\.dev|nemesis-relay\.coral-86-2\.workers\.dev|wispy-glade-2b61\.leovo9304\.workers\.dev|pub-9f713b44098e49fc88246a955a24dd58\.r2\.dev|webcast-lou-operating-fellowship\.trycloudflare\.com|exoticamart\.oss-ap-southeast-1\.aliyuncs\.com|twsssssssssss-1380831935\.cos\.ap-singapore\.myqcloud\.com|alphaprod\.s3\.amazonaws\.com/AWS/100__destined_for_your_love_936022961|9a84bfeab8f425\.app\.lhr\.life|ab5fa5cf6b3037\.app\.lhr\.life|etyoz-23-234-91-217\.run\.pinggy-free\.link|c2\.64\.89\.161\.7\.sslip\.io|167-114-187-145\.sslip\.io|45-207-225-224\.sslip\.io|94\.183\.156\.20\.sslip\.io|sss\.9gvjj3\.dnslog\.cn|d\.yuetu\.xin|openclowrestui\.com|sync\.microsoftupdateonline\.com|devcloud\.omikai\.com|c2\.179\.43\.183\.154\.sslip\.io|c05\.143-246-58-21\.sslip\.io)(/|:|\?|$)";
+DeviceNetworkEvents
+| where Timestamp >= StartTime
+| where RemoteIP in (C2AndStagingIPs)
+    or RemoteIP in (FieldEffectExploitOrStagingIPs)
+    or RemoteIP in (SocRadarActorOrScannerIPs)
+    or RemoteIP in (HistoricalScannerIPs)
+    or RemoteUrl matches regex DomainPattern
+| extend ThreatIntelConfidence = case(
+    (RemoteIP in (C2AndStagingIPs) or RemoteUrl matches regex DomainPattern) and ActionType != "InboundConnectionAccepted", "High_OutboundC2OrStaging",
+    (RemoteIP in (C2AndStagingIPs) or RemoteUrl matches regex DomainPattern) and ActionType == "InboundConnectionAccepted", "Medium_InboundFromC2IP",
+    (RemoteIP in (FieldEffectExploitOrStagingIPs) or RemoteIP in (SocRadarActorOrScannerIPs)) and ActionType != "InboundConnectionAccepted", "Medium_OutboundToActorOrSocRadarIP",
+    "Low_InboundScannerIP"
+)
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    ThreatIntelConfidence,
+    ActionType,
+    RemoteIP,
+    RemotePort,
+    RemoteUrl,
+    LocalPort,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 5.4: High-Signal NemesIIS / ARTEX / Blackfish CLI & Artifact Markers
+// Classification: CustomDetection-Ready (single table, projects Timestamp, DeviceId, ReportId;
+//                 for Continuous NRT remove comments and Timestamp filter)
+// Source Links: Link 1, Link 2, Link 4 (0x534c), Link 10, Link 11, Link 26,
+//               Link 29, Link 30 (r3nzsec), #NemIIS Wave 1 & Wave 2
+// MITRE ATT&CK: T1190, T1059, T1074.001
+// FP Tuning: Scoped to w3wp.exe / iisexpress.exe process ancestry (or IIS
+//            InitiatingProcessFolderPath: \inetpub / Temporary ASP.NET Files)
+//            on generic words so admin triage tools or browsers do not FP.
+//            Includes svchost.exe --bypass masquerading, ARTEX/Wave 1, and
+//            Wave 2 (rotating X-* Sorry headers, Link 30 GX/nms, watchTowr).
+// ----------------------------------------------------------------------------
+let StartTime = datetime(2026-12-08T00:00:00Z); // Or ago(14d) for rolling hunts
+DeviceProcessEvents
+| where Timestamp >= StartTime
+| where (
+    InitiatingProcessFileName in~ ("w3wp.exe", "iisexpress.exe")
+    or InitiatingProcessParentFileName in~ ("w3wp.exe", "iisexpress.exe")
+    or InitiatingProcessFolderPath contains @"\inetpub"
+    or InitiatingProcessFolderPath contains "Temporary ASP.NET Files"
+)
+    or (FileName =~ "svchost.exe" and ProcessCommandLine contains "--bypass")
+    or FileName in~ ("4e.exe", "1hu1.exe", "conhoz.exe", "TiWorkerrdy9.exe", "WmiPrvSErdy9.exe")
+| where ProcessCommandLine contains_cs "NEMESIIS"
+    or ProcessCommandLine contains "NEMESIISvbs"
+    or ProcessCommandLine contains "NEMESIISEND"
+    or ProcessCommandLine contains_cs "ENDNMSS"
+    or ProcessCommandLine contains_cs "ARTEX"
+    or ProcessCommandLine matches regex @"(?i)\bartex-\d{2,6}\b"
+    or ProcessCommandLine contains "art18-"
+    or ProcessCommandLine contains "artx5v"
+    or ProcessCommandLine contains "X-Trace-Id"
+    or ProcessCommandLine contains "X-XPRKPD"
+    or ProcessCommandLine contains "X-Jbwhir"
+    or ProcessCommandLine contains "X-Yk"
+    or ProcessCommandLine contains "X-ATOUXL"
+    or ProcessCommandLine contains "Math.Pow(999"
+    or ProcessCommandLine contains_cs "__NEM_"
+    or ProcessCommandLine has_any ("nmsldr", "FileEncryptor20", "CodeTaskFactory", "upsupx3", "TiWorkerrdy9", "WmiPrvSErdy9", "CSharpCodeProvider", "CompileAssemblyFromSource")
+    or ProcessCommandLine contains "x-yk-key"
+    or ProcessCommandLine contains @"\pipe\GodPotato\pipe\epmapper"
+    or ProcessCommandLine contains "cs_sync.exe"
+    or ProcessCommandLine contains "zcj_sam.hiv"
+    or ProcessCommandLine contains "zcj_sys.hiv"
+    or ProcessCommandLine contains "nms_stage.exe"
+    or ProcessCommandLine contains "godpotato_loader"
+    or ProcessCommandLine contains "yk_aio.dll"
+    or ProcessCommandLine contains "sync_status.exe"
+    or ProcessCommandLine contains "conhoz.exe"
+    or ProcessCommandLine contains "4e.exe"
+    or ProcessCommandLine contains "1hu1.exe"
+    or ProcessCommandLine contains "Online.dll"
+    or ProcessCommandLine contains "inst178490.hta"
+    or ProcessCommandLine contains "npp.nzp"
+    or FileName in~ ("4e.exe", "1hu1.exe", "conhoz.exe", "TiWorkerrdy9.exe", "WmiPrvSErdy9.exe")
+    or (FileName =~ "svchost.exe" and ProcessCommandLine contains "--bypass")
+    or ProcessCommandLine matches regex @"(?i)(\\Temp\\o_[a-z0-9]{6}\.txt|\\Temp\\nmx_[0-9a-f]{8}\.txt|\\Temp\\nem_[0-9a-f]{8}\.txt|\\Temp\\KB\d+\.tmp)"
+| project
+    Timestamp,
+    DeviceId,
+    ReportId,
+    DeviceName,
+    AccountName,
+    InitiatingProcessAccountName,
+    InitiatingProcessFolderPath,
+    FileName,
+    ProcessCommandLine,
+    InitiatingProcessFileName,
+    InitiatingProcessCommandLine,
+    InitiatingProcessParentFileName
+| order by Timestamp desc

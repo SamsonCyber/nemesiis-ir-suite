@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NemesIIS / CVE-2026-142748 Temporary Emergency Mitigation Reference Snippets (Link #29)
+  =====================================================================================
+  IMPORTANT:
+    1. These snippets apply TEMPORARY mitigations for CVE-2026-142748 ONLY.
+       They do NOT mitigate CVE-2026-105519 (IIS http.sys path/query desync) or
+       CVE-2026-145705 (IIS2Bleed), and they do NOT replace Dec 8 .NET + Dec 10 OOB OS
+       updates + full OS reboot.
+    2. Never paste this reference wrapper verbatim into production web.config; merge the
+       needed child section(s) into your existing <configuration> element and back up
+       web.config before editing.
+    3. CONFIGSOURCE RULE (CRITICAL): If <compilation>, <httpRuntime>, <appSettings>, or
+       <runtime> in your web.config specifies a configSource="..." attribute, DO NOT add
+       attributes or child elements inside the configSource reference element in web.config
+       (ASP.NET will throw a configuration error at startup). Edit the external file
+       referenced by configSource instead. (Set-AspNetNemesIISMitigation.ps1 resolves and
+       updates external configSource files automatically or refuses safely if missing.)
+    4. Test all applications thoroughly after applying UseLegacyPathHandling=false or
+       urlLinePragmas="false".
+-->
+<configuration>
+
+  <!--
+    Snippet 1: Turn off legacy path handling via <httpRuntime targetFramework>
+    - Applies to .NET Framework 4.x ONLY (must be 4.6.2 or later AND installed on host).
+    - Replace "4.8" below with your application's installed target framework:
+        Supported examples: "4.6.2", "4.7.2", "4.8", or "4.8.1" (note: .NET 4.8.1 is
+        available on Windows Server 2022 / Windows 11+ ONLY, NOT Server 2016/2019).
+    - NEVER use targetFramework on <compilation> (does not disable legacy path handling).
+    - CANNOT be used for .NET Framework 2.0-3.5 (CLR v2.0) application pools.
+  -->
+  <system.web>
+    <httpRuntime targetFramework="4.8" />
+
+    <!--
+      Snippet 2: Turn off URL line pragmas (applies to ALL ASP.NET apps, CRITICAL for .NET 2.0-3.5)
+      - Prevents compiler #ExternalSource / line-pragma path breakouts during CodeDOM compile.
+      - If <compilation configSource="..."> is used, set urlLinePragmas="false" inside the
+        referenced external file instead of modifying the reference tag.
+      - Also inspect .aspx, .ascx, and .master directives and remove LinePragmas="true"
+        or set LinePragmas="false".
+    -->
+    <compilation urlLinePragmas="false" />
+  </system.web>
+
+  <!--
+    CHOOSE ONE OF SNIPPET 3 OR SNIPPET 4 (alternative mechanisms for UseLegacyPathHandling):
+    Deploying both is unnecessary and creates two maintenance points.
+  -->
+
+  <!--
+    Snippet 3 (Option A): Turn off legacy path handling via <appSettings> (corrected switch key)
+    - WARNING ON MICROSOFT BLOG [IO] TYPO: Link #29's <pre> block literally printed
+      "Switch.System.[IO].UseLegacyPathHandling" with square brackets around [IO].
+      In mscorlib / Link #29 prose, the real switch name has NO brackets:
+        Switch.System.IO.UseLegacyPathHandling
+      Always deploy the corrected key below without [IO] brackets!
+    - If <appSettings configSource="..."> is used, place this <add> inside the referenced
+      external appSettings file instead.
+    - Bitdefender lab note: verify <httpRuntime targetFramework="4.6.2+"/> or use Option B
+      / HKLM Registry AppContext when running on older web.config schemas.
+  -->
+  <appSettings>
+    <add key="AppContext.SetSwitch:Switch.System.IO.UseLegacyPathHandling" value="false" />
+  </appSettings>
+
+  <!--
+    Snippet 4 (Option B): Turn off legacy path handling via <runtime><AppContextSwitchOverrides>
+    - Valid in web.config or machine.config (multiple switches separated by ';').
+    - Ensure Switch.System.IO.UseLegacyPathHandling has NO brackets around IO.
+  -->
+  <runtime>
+    <AppContextSwitchOverrides value="Switch.System.IO.UseLegacyPathHandling=false" />
+  </runtime>
+
+</configuration>
