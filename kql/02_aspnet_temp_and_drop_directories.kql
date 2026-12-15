@@ -274,3 +274,40 @@ DeviceFileEvents
     InitiatingProcessCommandLine,
     InitiatingProcessParentFileName
 | order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+
+
+// Query 2.5: NemesIIS-Named .compiled Manifests & App_Web DLLs (Dec 8+ Only)
+// Classification: CustomDetection-Ready
+// What it catches: The NemesIIS exploit's compilation artifacts using the exact
+//                  observed naming scheme: default.aspx.<8hex>.compiled manifests
+//                  and App_Web_default.aspx.<8hex>.dll assemblies written into
+//                  Temporary ASP.NET Files (or custom tempDirectory evasion paths)
+//                  since 2026-12-08. These names come from the WinSxS aspnet_webadmin
+//                  default.aspx carrier page the universal PoC chains, so a hit means
+//                  runtime compilation was driven by the exploit path shape (legit
+//                  sites hosting their own default.aspx compile the same way ONLY
+//                  after a deployment, never spontaneously mid-day).
+// Source Links: Link 2 (Huntress), Link 9 (cssxn universal PoC via XBToshi),
+//               Link 11 (Elastic), Link 34 (ThruntingLabs App_Web_default.aspx DLL),
+//               HarfangLab TRR261201, watchTowr Labs
+// MITRE ATT&CK: T1190, T1059.005, T1027.004
+// FP Tuning: On servers that DO host a real /default.aspx (VB), a legitimate
+//            post-Dec-8 deployment or app-pool cache invalidation recompiles the
+//            same names. Three ways to cut noise: (1) require InitiatingProcessFileName
+//            == vbc.exe on C#-only servers, (2) join DeviceProcessEvents for the
+//            w3wp.exe -> vbc.exe lineage instead of trusting the file write alone,
+//            (3) cross-reference SHA256 against kql/05 Q5.1/Q5.2 (observed NemesIIS
+//            compile hashes: default.aspx.d819a084/26df4f68/cb5ab1b5.compiled and
+//            their App_Web DLL pairs). A first-ever write of these names on a
+//            server that has NEVER hosted default.aspx is near-zero-FP.
+// ----------------------------------------------------------------------------
+DeviceFileEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where ActionType in ("FileCreated", "FileRenamed", "FileModified")
+| where FileName matches regex @"(?i)^default\.aspx\.[0-9a-f]{8}\.compiled$"
+    or FileName matches regex @"(?i)^App_Web_default\.aspx\.[0-9a-f]{8}\.dll$"
+| project Timestamp, DeviceId, ReportId, DeviceName, ActionType, FileName, FolderPath, SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine
+| order by Timestamp desc

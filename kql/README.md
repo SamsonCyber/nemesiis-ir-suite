@@ -13,11 +13,11 @@ Production KQL library for hunting and detecting exploitation, `.NET` machine ke
 |---|---:|---:|---:|---|
 | `00_quick_simple_hunts.kql` | 31 | 28 (0.1, 0.3 - 0.8, 0.11 - 0.31) | 3 (0.2, 0.9, 0.10) | **Start Here (4-Tier Graduated, Zero `let`, Zero Joins):** `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `AlertInfo`, `DeviceTvmSoftwareVulnerabilities` |
 | `01_iis_exploitation_and_w3wp_spawns.kql` | 7 | 2 (1.2, 1.4) | 5 (1.1, 1.3, 1.5 - 1.7) | `DeviceTvmSoftwareVulnerabilities`, `DeviceInfo`, `AlertInfo`, `AlertEvidence`, `DeviceEvents`, `DeviceImageLoadEvents`, `DeviceProcessEvents`, `DeviceNetworkEvents` |
-| `02_aspnet_temp_and_drop_directories.kql` | 4 | 4 (2.1 - 2.4) | 0 | `DeviceFileEvents` |
+| `02_aspnet_temp_and_drop_directories.kql` | 5 | 5 (2.1 - 2.5) | 0 | `DeviceFileEvents` |
 | `03_machine_key_access_and_abuse.kql` | 7 | 6 (3.2 - 3.7) | 1 (3.1) | `DeviceProcessEvents`, `DeviceRegistryEvents`, `DeviceFileEvents`, `DeviceImageLoadEvents`, `DeviceEvents`, `DeviceInfo`, `DeviceTvmSoftwareVulnerabilities` |
 | `04_post_exploitation_and_persistence.kql` | 12 | 12 (4.1 - 4.12) | 0 | `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `DeviceNetworkEvents`, `DeviceImageLoadEvents` |
 | `05_ioc_hunting_hashes_ips_filenames.kql` | 6 | 5 (5.2 - 5.6) | 1 (5.1) | `DeviceFileEvents`, `DeviceProcessEvents`, `DeviceImageLoadEvents`, `DeviceNetworkEvents` |
-| **Total** | **67** | **57** | **10** | **Strictly MDE XDR Advanced Hunting Schema** |
+| **Total** | **68** | **58** | **10** | **Strictly MDE XDR Advanced Hunting Schema** |
 
 > **Recommended progression:** Start with **`00_quick_simple_hunts.kql`** (31 queries across 4 graduated tiers from 3-line ultra-broad sweeps to high-confidence indicator hunts, with zero `let` variables and zero joins), then move to `01` through `05` for multi-table correlation, 3-level process lineage, EtherHiding/Notepad++ backdoor hunts, the dedicated OUTBOUND-only C2 beacon hunt (Q5.6), and full 278 SHA-256 / 65 SHA-1 / 515 IPv4 / 84 domain+path IoC sweeps (parity-synced with `intel/*.csv`).
 
@@ -76,7 +76,7 @@ Certain high-value IIS and `.NET` forensic signals from the 30 reference links p
 | Link # | Source Summary | Where Applied in `kql/` |
 |---|---|---|
 | **Link 1** | Blackfish Stage-2 (`NmsLoader`, `yk_aio.dll`, TLS XMRig pools) | `02` (Q2.2), `03` (Q3.6), `04` (Q4.8), `05` (Q5.1-5.4) |
-| **Link 2** | Huntress Blog, IoC CSV & SigmaHQ PR #6750 | `01` (Q1.3-1.4), `02` (Q2.1-2.4), `03` (Q3.1-3.2, Q3.4, Q3.6), `04` (Q4.2-4.5, Q4.7), `05` (Q5.1-5.4) |
+| **Link 2** | Huntress Blog, IoC CSV & SigmaHQ PR #6750 | `01` (Q1.3-1.4), `02` (Q2.1-2.5), `03` (Q3.1-3.2, Q3.4, Q3.6), `04` (Q4.2-4.5, Q4.7), `05` (Q5.1-5.4) |
 | **Link 3** | `@ellishlomo` Mallox (`.rox`, `RECOVERY INFORMATION.txt`); fixed X URL corruption (`Temporary ASP.NET Files`) | `02` (Q2.1), `04` (Q4.4) |
 | **Link 4** | `@0x534c` / `KQLWizard` (`ValidationKeyInternal`, `s_autogenKeys`, IMDS, `o_`/`nmx_`/`nem_`) | `01` (Q1.4), `02` (Q2.2), `03` (Q3.1, Q3.7), `04` (Q4.1), `05` (Q5.4) |
 | **Link 5** | `@LandscapeThreat` / SOCRadar (11 SHA-256 hashes, 9 IPs) | `05` (Q5.1-5.3) |
