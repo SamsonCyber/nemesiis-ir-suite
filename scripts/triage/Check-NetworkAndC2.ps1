@@ -20,7 +20,7 @@
             (non-443), or any process contacting cloud IMDS (169.254.169.254).
           * Local Windows DNS client cache hits for known NemesIIS staging, C2, and mining domains.
           * Running non-Microsoft executables and user-supplied -ScanPaths artifacts matched
-            against 264 verified NemesIIS SHA-256 malware hashes (webshells, Potato priv-esc
+            against 278 verified NemesIIS SHA-256 malware hashes (webshells, Potato priv-esc
             loaders, BYOVD AV-killers, ransomware, miners, and native IIS modules).
 
     WHAT THIS SCRIPT DOES (STEP BY STEP)
@@ -40,8 +40,8 @@
          process corroboration before escalating from Probable to Positive).
       4. Enumerates running processes outside C:\Windows\System32 and SysWOW64, skips binaries with
          a valid Microsoft Authenticode signature, computes SHA-256 via FileShare.ReadWrite, and
-         matches against the 264-entry verified NemesIIS malware hash catalog.
-      5. Hashes any files or folders explicitly supplied via -ScanPaths against the same 264-hash
+         matches against the 278-entry verified NemesIIS malware hash catalog.
+      5. Hashes any files or folders explicitly supplied via -ScanPaths against the same 278-hash
          catalog (this step runs even if -SkipNetwork is set).
 
     EXACT LOCATIONS & APIS READ
@@ -79,7 +79,7 @@
                    immediately; correlate with IIS logs (Check 03) and temp/webroot checks (05/07).
       - Positive : Active outbound TCP to a verified NemesIIS C2 IP, DNS cache hit for a verified
                    NemesIIS staging/C2 domain (or mining pool paired with an active miner process),
-                   or an exact SHA-256 match against the 264-entry NemesIIS malware catalog on a
+                   or an exact SHA-256 match against the 278-entry NemesIIS malware catalog on a
                    running process or -ScanPaths file.
                    Next step: Isolate the host immediately and capture w3wp.exe memory BEFORE
                    recycling AppPools or rebooting.
@@ -91,7 +91,7 @@
 
 .PARAMETER ScanPaths
     Optional file or directory paths (array or comma-separated string for Live Response / RTR) to
-    recursively hash and check against the 264-entry NemesIIS SHA-256 malware catalog in addition
+    recursively hash and check against the 278-entry NemesIIS SHA-256 malware catalog in addition
     to running processes. Default: none. Works even when -SkipNetwork is specified.
 
 .PARAMETER JsonOutPath
@@ -356,7 +356,7 @@ function Write-ChecklistOutput {
     }
 }
 
-# Static Threat-Intel Catalog (264 hashes): Verified 64-char lowercase SHA-256 malware hashes
+# Static Threat-Intel Catalog (278 hashes): Verified 64-char lowercase SHA-256 malware hashes
 # sourced from Blackfish, Huntress, Elastic, SOCRadar, DFIR_Radar, Unit 42, Acronis TRU,
 # Arctic Wolf, Bitdefender, Symantec, Kagias, Sophos, Cisco Talos, Field Effect, r3nzsec,
 # watchTowr, Lupovis, Ben Young, and pseudosu. Any exact match rates Positive.
@@ -1004,7 +1004,7 @@ function Invoke-Check04NetworkAndIoCs {
             if ($exe -match '(?i)^[a-z]:\\Windows\\(System32|SysWOW64)\\') { continue }
             if (-not $hashedProcs.Add($exe)) { continue }
             if (Test-TrustedMicrosoftSignature -Path $exe) { continue }
-            # Compute SHA-256 with FileShare.ReadWrite and look up in the 264-entry verified NemesIIS malware catalog
+            # Compute SHA-256 with FileShare.ReadWrite and look up in the 278-entry verified NemesIIS malware catalog
             $sha = Get-SafeFileSha256 -Path $exe
             if ($null -ne $sha -and $script:MaliciousSha256Catalog.ContainsKey($sha)) {
                 $positives.Add("Running process matches malware SHA-256 ($($script:MaliciousSha256Catalog[$sha])): $exe [$sha]")

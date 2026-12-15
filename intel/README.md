@@ -10,10 +10,10 @@ Every file in this directory is pure ASCII UTF-8, strictly deduplicated, and mai
 
 | File | Rows | Columns | Contents & Parity |
 |---|---:|---|---|
-| `iocs_sha256.csv` | 264 | `SHA256,MalwareFamily,Filename,Stage,Confidence,Source` | All 264 verified endpoint malware, webshell, loader, BYOVD, Notepad++ plugin-agent, ransomware, and cryptominer SHA-256 hashes (100% parity with `kql/05` Q5.1/Q5.2). Excludes researcher outer ZIP containers, legitimate signed `zoom.exe`, Linux ELFs, and operator-workspace correlation hashes. |
-| `iocs_sha1.csv` | 63 | `SHA1,MalwareFamily,Filename,Stage,Confidence,Source` | All 63 verified SophosLabs SHA-1 payload hashes (62 `sha1`-tagged + 1 `url`-mistyped SHA-1 for `rs_32efff721d97.exe`; includes `m15.dll`, `nc.ps1`, `nx.aspx`, `nmx.aspx`, `nemesiis.exe`, `stage2_etherhiding.py`; 100% parity with `kql/05` Q5.5). |
-| `iocs_network.csv` | 595 | `Indicator,Type,Category,Context,Confidence,Source` | All 513 unique routable IPv4s (242 High-confidence C2/payload/exfil/pool, 13 Medium Field Effect/SOCRadar, 257 Low historical scanners/honeypot/Tor-exit, 1 Cloudflare shared WARP proxy) plus 82 domains/URL paths (69 High C2/staging/exact-path, 8 Medium mining pools/compromised third-party URLs, 5 Low/context-only public Ethereum RPCs & OOB DNS; 100% parity with `kql/05` Q5.3 & `kql/04` Q4.10). |
-| `iocs_artifacts.csv` | 208 | `Indicator,ArtifactType,Category,Context,Source` | Drop paths/filenames (`WebGrease.Ext.dll`, `Travel.dll`, `grs.exe -cmd`, `win_upd.aspx`), webshell names/extensions, HTTP headers (`X-Yk`, `X-C`, `X-S: k7d2x`, `X-K`, `X-Op`, `X-Marker`, `X-Trace-Id`, `X-ATOUXL`, `Range: bytes=7886-,4096-`, `/Swagger/Display/ver2/`), User-Agents, CLI canaries (`echo HG[0-9a-f]{8} && whoami`), registry keys, AppContext bypass switches, scheduled tasks, mutexes, named pipes, firewall rule, rogue accounts, Ethereum C2 contract/wallet, Monero wallet, TdAgent JA3s, `yk_aio.dll` TLS cert pin, `Online.dll` imphash, and all 15 MDE + 16 Defender for Cloud + 17 Defender AV alert/threat names (`Exploit:Script/SuspVbBreakOut.A` included). |
+| `iocs_sha256.csv` | 278 | `SHA256,MalwareFamily,Filename,Stage,Confidence,Source` | All 278 verified endpoint malware, webshell, loader, BYOVD, Notepad++ plugin-agent, ransomware, and cryptominer SHA-256 hashes (264 Waves 1-3 + 12 LevelBlue OTX + 2 ThruntingLabs/InfoGuard; 100% parity with `kql/05` Q5.1/Q5.2). Excludes researcher outer ZIP containers, Linux ELFs, and operator-workspace correlation hashes; `zoom.exe` (legitimate signed binary abused for WINMM.dll sideload, InfoGuard Link 35) is INCLUDED with Medium confidence and explicit context. |
+| `iocs_sha1.csv` | 65 | `SHA1,MalwareFamily,Filename,Stage,Confidence,Source` | All 65 verified SHA-1 payload hashes (62 SophosLabs `sha1`-tagged + 1 `url`-mistyped SHA-1 for `rs_32efff721d97.exe` + 2 ESET NemesIIS Autohunt worm hashes: `sihosts.exe` dropper, `iis.exe` C2 payload; includes `m15.dll`, `nc.ps1`, `nx.aspx`, `nmx.aspx`, `nemesiis.exe`, `stage2_etherhiding.py`; 100% parity with `kql/05` Q5.5). |
+| `iocs_network.csv` | 625 | `Indicator,Type,Category,Context,Confidence,Source` | All 515 unique routable IPv4s (244 High-confidence C2/payload/exfil/pool, 13 Medium Field Effect/SOCRadar, 258 Low historical scanners/honeypot/Tor-exit incl. Cloudflare shared WARP proxy) + 76 domains + 32 URL paths (ESET Autohunt C2 fetches, Huntress payload/webshell paths, MinerMonitor/GhostScript/OneDriveSyncCore staging) + 2 IPv4-CIDR exploitation ranges (ThruntingLabs 45.130.83.0/24, 173.239.211.0/24); 100% parity with `kql/05` Q5.3 & Q5.6 and `kql/04` Q4.10). |
+| `iocs_artifacts.csv` | 229 | `Indicator,ArtifactType,Category,Context,Source` | Drop paths/filenames (`WebGrease.Ext.dll`, `Travel.dll`, `grs.exe -cmd`, `win_upd.aspx`), webshell names/extensions, HTTP headers (`X-Yk`, `X-C`, `X-S: k7d2x`, `X-K`, `X-Op`, `X-Marker`, `X-Trace-Id`, `X-ATOUXL`, `Range: bytes=7886-,4096-`, `/Swagger/Display/ver2/`), User-Agents, CLI canaries (`echo HG[0-9a-f]{8} && whoami`), registry keys, AppContext bypass switches, scheduled tasks, mutexes, named pipes, firewall rule, rogue accounts, Ethereum C2 contract/wallet, Monero wallet, TdAgent JA3s, `yk_aio.dll` TLS cert pin, `Online.dll` imphash, and all 15 MDE + 16 Defender for Cloud + 17 Defender AV alert/threat names (`Exploit:Script/SuspVbBreakOut.A` included). |
 | `SOURCES.md` | - | Reference page | Complete clickable directory of all 30 original reference links plus all verified Wave 1-3 vendor advisories, GitHub IoC/KQL/Sigma/YARA/Nuclei/Velociraptor repositories, Gists, and `#NemIIS` X threads. |
 
 ---
@@ -43,7 +43,7 @@ Microsoft Defender XDR (`Settings -> Endpoints -> Rules -> Indicators -> Import`
 Use this PowerShell snippet to generate clean, import-ready Defender XDR CSVs filtered strictly to `Confidence=High` indicators:
 
 ```powershell
-# Export High-Confidence SHA-256 File Indicators (264 rows)
+# Export High-Confidence SHA-256 File Indicators (278 rows)
 Import-Csv .\intel\iocs_sha256.csv |
     Where-Object { $_.Confidence -eq 'High' } |
     ForEach-Object {
@@ -131,4 +131,4 @@ Get-ChildItem -Path 'D:\CaseEvidence\suspicious_artifacts' -Recurse -File | ForE
 } | Format-Table -AutoSize
 ```
 
-For Defender XDR Advanced Hunting directly without Watchlists, use `kql/05_ioc_hunting_hashes_ips_filenames.kql`, which embeds the exact same 264 SHA-256 hashes, 63 SophosLabs SHA-1 hashes, 513 categorized IPv4s, and 78 C2/staging/pool domain branches (plus the 4 EtherHiding Ethereum RPC endpoints in `kql/04` Query 4.10).
+For Defender XDR Advanced Hunting directly without Watchlists, use `kql/05_ioc_hunting_hashes_ips_filenames.kql`, which embeds the exact same 278 SHA-256 hashes, 65 SHA-1 hashes, 515 categorized IPv4s (+2 CIDR ranges via ipv4_is_in_range in Q5.6), and 92 C2/staging/pool domain branches (plus the 4 EtherHiding Ethereum RPC endpoints in `kql/04` Query 4.10).

@@ -37,7 +37,7 @@
          backdoor local accounts (nmsadm, svc_iis*, svc32, system32).
       5. Checks %SystemRoot%\System32\drivers for known NemesIIS WinWatchdog BYOVD kernel drivers
          (HWAudioOs2Ec.sys, biontdrv.sys, BootRepair.sys, WinRing0x64.sys) and SHA-256 hashes
-         System32\drivers\*.sys (<= 20 MB) against the 264-hash NemesIIS malware catalog.
+         System32\drivers\*.sys (<= 20 MB) against the 278-hash NemesIIS malware catalog.
       6. Inspects Windows Defender exclusions across GPO Policy registry, Local registry, and
          Get-MpPreference for attacker-added exclusions (ProgramData\WinHost/netsvc/xmllite,
          xmrig/nw2.exe, *.q7x, wildcard *) AND for Temporary ASP.NET Files / custom tempDirectory
@@ -569,7 +569,7 @@ function Write-ChecklistOutput {
 }
 
 # ========================================================================
-# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (264 VERIFIED MALWARE HASHES)
+# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (278 VERIFIED MALWARE HASHES)
 # ========================================================================
 # What this table is:
 #   An offline lookup dictionary mapping lowercase 64-char SHA-256 hashes of known NemesIIS
@@ -1182,7 +1182,7 @@ function Invoke-Check08MachineKeyAndPostEx {
             foreach ($sf in $sysFiles) {
                 if (Test-BudgetExceeded) { $coverage = 'Partial'; break }
                 if ($checkedDrvNames.Contains($sf.Name) -or $sf.Length -gt 20971520) { continue }
-                # Compute read-only SHA-256 and match against the 264-hash NemesIIS malware catalog.
+                # Compute read-only SHA-256 and match against the 278-hash NemesIIS malware catalog.
                 $dsha = Get-SafeFileSha256 -Path $sf.FullName
                 if ($null -ne $dsha -and $script:MaliciousSha256Catalog.ContainsKey($dsha)) {
                     $positives.Add("Known malicious/BYOVD driver hash in System32\drivers: $($sf.FullName) [$dsha]")

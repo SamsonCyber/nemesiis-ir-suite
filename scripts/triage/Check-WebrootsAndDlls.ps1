@@ -22,7 +22,7 @@
          default IIS/RDWeb paths and any -AdditionalWebRoots (or replaced by -OverrideWebRoots).
       2. Walks each webroot safely (depth 8 max, skipping looping junctions) and inspects EVERY
          .aspx, .ashx, .asmx, .ascx, and .q7x file up to 2 MB REGARDLESS OF TIMESTAMP (timestomp-safe):
-         - Computes SHA-256 via FileShare.ReadWrite and checks against 264 verified malware hashes.
+         - Computes SHA-256 via FileShare.ReadWrite and checks against 278 verified malware hashes.
          - Flags any .q7x handler webshell file immediately as Positive.
          - Reads text content and checks for known NemesIIS webshell filenames (including case-
            sensitive homoglyph defauIt.aspx with capital 'I'), execution primitives (Process.Start,
@@ -34,7 +34,7 @@
       4. Audits every DLL under each webroot's bin\ folder (depth 4 max):
          - Excludes Windows/IIS system directories and DLLs carrying a valid Microsoft Authenticode
            signature so Microsoft patches (Dec 8/10 updates) never cause false positives.
-         - Matches remaining DLLs against the 264-hash NemesIIS catalog (Positive).
+         - Matches remaining DLLs against the 278-hash NemesIIS catalog (Positive).
          - Flags unsigned DLLs created/modified on or after -SinceDate as Probable (validly signed
            commercial third-party vendor DLLs are excluded from the generic recent-DLL alert).
       5. Inspects loaded module paths of running w3wp.exe processes (handling absent w3wp, exited
@@ -618,7 +618,7 @@ function Write-ChecklistOutput {
 }
 
 # ========================================================================
-# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (264 VERIFIED MALWARE HASHES)
+# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (278 VERIFIED MALWARE HASHES)
 # ========================================================================
 # What this table is:
 #   An offline lookup dictionary mapping lowercase 64-char SHA-256 hashes of known NemesIIS
@@ -958,7 +958,7 @@ function Invoke-Check07SuspiciousDllsAndWebroots {
             # Why: Skip files over 2 MB to avoid excessive I/O on large generated assets while covering all real webshells.
             if ($wf.Length -gt 2097152) { continue }
             $scannedWebFiles++
-            # Step 3b: Compute SHA-256 first and check the 264-hash NemesIIS catalog for immediate Positive confirmation.
+            # Step 3b: Compute SHA-256 first and check the 278-hash NemesIIS catalog for immediate Positive confirmation.
             $sha = Get-SafeFileSha256 -Path $wf.FullName
             if ($null -ne $sha -and $script:MaliciousSha256Catalog.ContainsKey($sha)) {
                 $candidatePaths.Add($wf.FullName)
@@ -1127,7 +1127,7 @@ function Invoke-Check07SuspiciousDllsAndWebroots {
                     if ($mp -match '(?i)\\Windows\\(System32|SysWOW64|Microsoft\.NET|assembly|WinSxS)\\|\\Program Files( \(x86\))?\\IIS\\') { continue }
                     if ($mp -match '(?i)\\Temporary ASP\.NET Files\\') { continue }
                     if (Test-TrustedMicrosoftSignature -Path $mp) { continue }
-                    # Hash the on-disk DLL and check the 264-hash catalog, Wave 3 module names, and high-risk staging directories.
+                    # Hash the on-disk DLL and check the 278-hash catalog, Wave 3 module names, and high-risk staging directories.
                     $sha = Get-SafeFileSha256 -Path $mp
                     if ($null -ne $sha -and $script:MaliciousSha256Catalog.ContainsKey($sha)) {
                         $candidatePaths.Add($mp)

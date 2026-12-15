@@ -38,7 +38,7 @@
       7. Correlates the assembly attribute to its sibling App_Web_*.dll on disk, hashes it via
          read-only FileShare.ReadWrite, checks for NemesIIS binary markers in ASCII/UTF-16LE bytes
          (WITHOUT loading or executing the DLL), and compares all candidate DLL hashes against an
-         embedded catalog of 264 verified NemesIIS SHA-256 malware hashes.
+         embedded catalog of 278 verified NemesIIS SHA-256 malware hashes.
       8. Prints a bounded Clear/Probable/Positive checklist summary and optionally exports full
          JSON (-JsonOutPath) and formula-safe UTF-8 CSV (-CsvOutPath).
 
@@ -691,7 +691,7 @@ function Write-ChecklistOutput {
 }
 
 # ========================================================================
-# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (264 VERIFIED MALWARE HASHES)
+# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (278 VERIFIED MALWARE HASHES)
 # ========================================================================
 # What this table is:
 #   An offline lookup dictionary mapping lowercase 64-char SHA-256 hashes of known NemesIIS
@@ -1336,7 +1336,7 @@ function Invoke-Check06TempAspNetFiles {
         }
     }
 
-    # Step 6: Cross-check all discovered linked App_Web_*.dll and flagged files against the 264-hash NemesIIS catalog.
+    # Step 6: Cross-check all discovered linked App_Web_*.dll and flagged files against the 278-hash NemesIIS catalog.
     $seenDllHash = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($cp in $candidatePaths) {
         if (Test-BudgetExceeded) { $budgetHit06 = $true; break }

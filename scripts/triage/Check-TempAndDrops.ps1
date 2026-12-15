@@ -416,7 +416,7 @@ function Write-ChecklistOutput {
 }
 
 # ========================================================================
-# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (264 VERIFIED MALWARE HASHES)
+# STATIC THREAT-INTELLIGENCE SHA-256 CATALOG (278 VERIFIED MALWARE HASHES)
 # ========================================================================
 # What this table is:
 #   A read-only lookup dictionary mapping lowercase 64-char SHA-256 hashes of known NemesIIS
@@ -865,7 +865,7 @@ function Invoke-Check05TempAndDropDirs {
         } catch { $accessDenied = $true }
     }
 
-    # Step 7: Verify SHA-256 of every unique candidate drop artifact against the embedded 264-hash malware catalog.
+    # Step 7: Verify SHA-256 of every unique candidate drop artifact against the embedded 278-hash malware catalog.
     # Why: Promotes any renamed or pattern-only Probable drop directly to Positive if its binary hash matches known NemesIIS malware.
     $seenHash = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($cp in $candidatePaths) {
