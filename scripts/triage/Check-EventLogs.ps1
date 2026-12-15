@@ -604,10 +604,14 @@ function Invoke-Check02EventLogs {
                         continue
                     }
                     # Flag MachineKey reflection, NemesIIS payload execution context, or AMSI memory-patching chains as Positive
+                    # InfoGuard agentic-recon batch markers (Link 35): NEMESIISql1n30x grouped-recon echoes, NEMESIIS-END
+                    # trailer, NEM-RCE-OK probes, hgwbbyyede.txt proof drops, and the ==HOST+==WEBROOT discovery batch.
+                    # Why: attacker-chosen strings with zero legitimate-tooling overlap; PS 5.1-safe regex.
+                    $hitAgenticRecon = ($text -match '(?i)(NEMESIISql1n30[0-9]|echo\s+NEMESIIS-END|NEM-RCE-OK|hgwbbyyede\.txt)' -or ($text -match '(?i)==HOST' -and $text -match '(?i)==WEBROOT'))
                     $hitReflect = ($text -match $psReflectRegex) -or ($text -match $psNemesPayloadRegex)
                     $hitAmsiPatch = ($text -match $amsiNeedle -and $text -match '(?i)(VirtualProtect|WriteProcessMemory|Marshal\.Copy|0xB8\s*,\s*0x57)')
-                    if ($hitReflect -or $hitAmsiPatch) {
-                        $positives.Add("PowerShell EID $($ev.Id) matched machineKey reflection / NemesIIS / AMSI patch marker at $tsUtc")
+                    if ($hitReflect -or $hitAgenticRecon -or $hitAmsiPatch) {
+                        $positives.Add("PowerShell EID $($ev.Id) matched machineKey reflection / NemesIIS / agentic-recon / AMSI patch marker at $tsUtc")
                         $evidence.Add([PSCustomObject]@{ Log = $q.Log; Id = $ev.Id; TimeUtc = $tsUtc; Marker = 'PSReflectionOrNemesIIS' })
                     }
                 }

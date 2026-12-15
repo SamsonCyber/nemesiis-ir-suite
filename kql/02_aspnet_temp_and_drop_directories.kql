@@ -137,7 +137,8 @@ DeviceFileEvents
         )
     )
 )
-    or FolderPath matches regex @"(?i)(\\EdgeComponentStaging|\\Windows\\SystemTemp\\nemesis_url|\\Temp\\xmllite|\\tempXLINK)(\\|$)"
+    or FolderPath matches regex @"(?i)(\\EdgeComponentStaging|\\Windows\\SystemTemp\\nemesis_url|\\Temp\\xmllite|\\tempXLINK|\\ProgramData\\OneDriveSyncCore|\\ProgramData\\MinerMonitor)(\\|$)"
+    or FolderPath matches regex @"(?i)\\Users\\Public\\Music(\\|$)"
     or (FolderPath matches regex @"(?i)\\inetpub\\temp(\\|$)" and FileName =~ "lsass.dmp")
     or (FolderPath matches regex @"(?i)\\ASPNET_Cache(\\|$)" and FileName in~ ("iisexpress_worker.exe", "config.json", "err.txt"))
 | project
