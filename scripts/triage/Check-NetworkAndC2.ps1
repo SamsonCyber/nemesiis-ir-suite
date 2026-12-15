@@ -807,7 +807,11 @@ $script:C2DomainPatterns = @(
     'x.trustx.cc',
     'ftp.jiancai008.com',
     'microsoftupdateonline.com',
-    'proxy2.plexmex1bcd.tech'
+    'proxy2.plexmex1bcd.tech',
+    'kaquanhao.oss-cn-hongkong.aliyuncs.com/svchost.exe',
+    'pub-9156483da38d45109355f96a7ae12cc1.r2.dev/agent-windows.exe',
+    'pub-9156483da38d45109355f96a7ae12cc1.r2.dev/agent-windows-stable',
+    'un.info.np/users/app_protected_files/af8edbbd-f352-4266-b02d-8c58c5c2206b/profile/20261294730111.aspx'
 )
 # Short domains checked with strict host boundaries ((^|\.)domain(:|/|$)) so e.g. user87.me never matches r87.me
 $script:C2BoundaryDomains = @(

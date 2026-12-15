@@ -381,7 +381,7 @@ function Invoke-Check02EventLogs {
         ('MachineKeyMaster' + 'KeyProvider')
     ) -join '|') + ')'
     # Require the exploit family marker in PowerShell logs to be paired with actual payload/execution syntax (never folder/script names alone)
-    $psNemesPayloadRegex = '(?i)' + ('NEME' + 'SIIS') + '[^\r\n]{0,120}(RCE|CMD-BEGIN|ENDNMSS|HttpContext|Shared\s+Sub\s+New|FromBase64String|DownloadString|WebClient|Invoke-Expression)'
+    $psNemesPayloadRegex = '(?i)' + ('NEME' + 'SIIS') + '[^\r\n]{0,120}(RCE|CMD-BEGIN|ENDNMSS|REV_SHELL|TcpClient|HttpContext|Shared\s+Sub\s+New|FromBase64String|DownloadString|WebClient|Invoke-Expression)'
     # Assemble the AMSI scan-buffer API name dynamically for the same anti-self-trigger reason
     $amsiNeedle = 'AmsiScan' + 'Buffer'
     # Hardened self-exclusion patterns: an attacker comment like "# Check-EventLogs.ps1" alone NEVER bypasses 4104 detection.
