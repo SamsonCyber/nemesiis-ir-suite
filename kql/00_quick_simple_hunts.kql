@@ -520,11 +520,18 @@ DeviceNetworkEvents
 // Source Links: Link 31 (ESETresearch)
 // MITRE ATT&CK: T1190, T1105, T1071.001
 // ----------------------------------------------------------------------------
-DeviceNetworkEvents
+union DeviceNetworkEvents, DeviceProcessEvents
 | where Timestamp >= datetime(2026-12-08T00:00:00Z)
 | where RemoteUrl has_any ("i.jiancai008.com/sys/iis.exe", "i.zhzy999.net/sys/iis.exe", "x.trustx.cc/sys/iis.exe", "x.trustx.cc/iispost.php")
     or RemoteUrl contains "ftp.jiancai008.com"
-| project Timestamp, DeviceName, RemoteIP, RemotePort, RemoteUrl, InitiatingProcessFileName, InitiatingProcessCommandLine, DeviceId, ReportId
+    or RemoteUrl contains "i.jiancai008.com"
+    or RemoteUrl contains "i.zhzy999.net"
+    or RemoteUrl contains "x.trustx.cc"
+    or ProcessCommandLine contains "i.jiancai008.com"
+    or ProcessCommandLine contains "i.zhzy999.net"
+    or ProcessCommandLine contains "x.trustx.cc"
+    or ProcessCommandLine contains "ftp.jiancai008.com"
+| project Timestamp, DeviceId, ReportId, DeviceName, RemoteIP, RemotePort, RemoteUrl, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine
 | order by Timestamp desc
 
 
@@ -587,4 +594,35 @@ union DeviceNetworkEvents, DeviceFileEvents
           or ipv4_is_in_range(RemoteIP, "173.239.211.0/24") ) )
     or SHA256 == "3ad0699cb0dfab2bc009ba51e549c9a842c4cefca570274cc91c8c43198b6b23"
 | project Timestamp, DeviceId, DeviceName, ActionType, RemoteIP, RemotePort, FileName, FolderPath, SHA256, InitiatingProcessFileName, ReportId
+| order by Timestamp desc
+
+
+// ----------------------------------------------------------------------------
+// Query 0.32 [Tier 4]: NemesIIS Autohunt Worm On-Disk Behavior (ESET decompile)
+// Classification: CustomDetection-Ready
+// What it catches: The worm's local execution footprint: sihosts.exe / iis.exe
+//                  files landing in Temp (any hash - catches repacked variants
+//                  the 2 published SHA-1s miss), the check.txt per-host judge
+//                  marker, the ip.txt ipdeny zone-list staging file, and any
+//                  process command line carrying the worm's internal log
+//                  switches ([mode] check.txt, [mode] random country loop,
+//                  'NemesIIS Autohunt dir=', 'txt.pi' + 'payload=' staging).
+// Source Links: Link 31 (ESETresearch decompiled worm screenshots)
+// MITRE ATT&CK: T1190, T1105, T1082, T1046
+// FP Tuning: sihosts.exe is NOT a legitimate Windows binary (real one is
+//            sihost.exe, no 's'); any Temp write is high-signal. check.txt and
+//            ip.txt are generic names, so the path context (\Temp\ + worm
+//            cmdline pairing) is what makes them IoCs; do not alert on
+//            check.txt writes outside Temp or by browser/installer processes.
+// ----------------------------------------------------------------------------
+union DeviceFileEvents, DeviceProcessEvents
+| where Timestamp >= datetime(2026-12-08T00:00:00Z)
+| where FileName in~ ("sihosts.exe", "iis.exe")
+    or (FolderPath endswith @"\check.txt" and FolderPath contains @"\Temp\")
+    or (FolderPath endswith @"\ip.txt" and FolderPath contains @"\Temp\")
+    or ProcessCommandLine contains "[mode] check.txt"
+    or ProcessCommandLine contains "[mode] random country loop"
+    or ProcessCommandLine contains "NemesIIS Autohunt dir="
+    or (ProcessCommandLine contains "txt.pi" and ProcessCommandLine contains "payload=")
+| project Timestamp, DeviceId, ReportId, DeviceName, FileName, FolderPath, ProcessCommandLine, InitiatingProcessFileName, SHA1, SHA256
 | order by Timestamp desc

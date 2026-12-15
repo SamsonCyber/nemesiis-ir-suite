@@ -105,7 +105,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\remediation\Ne
 
 ## Microsoft Defender XDR KQL Library (`kql/`)
 
-`68` pure Defender XDR Advanced Hunting queries (`58` Custom Detection-ready, `10` Hunting-only, `0` Sentinel-only tables), arranged from ultra-simple 3-line broad sweeps up to deep correlated hunts and full IoC sweeps (`278` SHA-256 hashes, `65` SHA-1 hashes, `515` unique categorized IPv4s + 2 CIDR ranges, `92` boundary-anchored domain/URL branches + `4` process-scoped EtherHiding Ethereum RPC endpoints):
+`69` pure Defender XDR Advanced Hunting queries (`59` Custom Detection-ready, `10` Hunting-only, `0` Sentinel-only tables), arranged from ultra-simple 3-line broad sweeps up to deep correlated hunts and full IoC sweeps (`278` SHA-256 hashes, `65` SHA-1 hashes, `515` unique categorized IPv4s + 2 CIDR ranges, `92` boundary-anchored domain/URL branches + `4` process-scoped EtherHiding Ethereum RPC endpoints):
 
 - `kql/00_quick_simple_hunts.kql` - **Start here:** 28 graduated Tier 1-4 queries with **zero `let` statements, zero joins, and zero unions**, moving from ultra-broad 3-line sweeps (`w3wp.exe` spawns, IIS AppPool grandchild recon, new `.aspx` drops, `web.config` edits) to behavioral/staging hunts, MachineKey/cred-dumping/toolset checks, and high-confidence NemesIIS/EtherHiding sweeps.
 - `kql/01_iis_exploitation_and_w3wp_spawns.kql`
