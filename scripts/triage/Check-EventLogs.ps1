@@ -607,7 +607,7 @@ function Invoke-Check02EventLogs {
                     # InfoGuard agentic-recon batch markers (Link 35): NEMESIISql1n30x grouped-recon echoes, NEMESIIS-END
                     # trailer, NEM-RCE-OK probes, hgwbbyyede.txt proof drops, and the ==HOST+==WEBROOT discovery batch.
                     # Why: attacker-chosen strings with zero legitimate-tooling overlap; PS 5.1-safe regex.
-                    $hitAgenticRecon = ($text -match '(?i)(NEMESIISql1n30[0-9]|echo\s+NEMESIIS-END|NEM-RCE-OK|hgwbbyyede\.txt)' -or ($text -match '(?i)==HOST' -and $text -match '(?i)==WEBROOT'))
+                    $hitAgenticRecon = ($text -match '(?i)(NEMESIISql1n30[0-9]|echo\s+NEMESIIS-END|NEM-RCE-OK|hgwbbyyede\.txt|\[mode\]\s*check\.txt|\[mode\]\s*random country|NemesIIS Autohunt dir=)' -or ($text -match '(?i)txt\.pi' -and $text -match '(?i)payload=') -or ($text -match '(?i)==HOST' -and $text -match '(?i)==WEBROOT'))
                     $hitReflect = ($text -match $psReflectRegex) -or ($text -match $psNemesPayloadRegex)
                     $hitAmsiPatch = ($text -match $amsiNeedle -and $text -match '(?i)(VirtualProtect|WriteProcessMemory|Marshal\.Copy|0xB8\s*,\s*0x57)')
                     if ($hitReflect -or $hitAgenticRecon -or $hitAmsiPatch) {
